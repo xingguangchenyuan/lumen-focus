@@ -1,0 +1,850 @@
+{
+  "@@locale": "en",
+  "appName": "Lumen Focus",
+  "tabFocus": "Focus",
+  "tabTasks": "Tasks",
+  "tabStats": "Stats",
+  "tabSettings": "You",
+  "backgroundTimerTitle": "Your timer keeps running",
+  "backgroundTimerDescription": "You can leave the app. Lumen Focus keeps the remaining time and reminds you when the interval ends if notifications are enabled.",
+  "stayInApp": "Stay here",
+  "leaveApp": "Go to background",
+  "androidTimerDisplayTitle": "BACKGROUND TIMER",
+  "androidTimerDisplayOff": "Off",
+  "androidTimerDisplayFloating": "Floating window",
+  "androidTimerDisplayCapsule": "Top capsule",
+  "androidTimerDisplayOffDescription": "Off by default. Choose a view to see your timer while using other apps.",
+  "androidTimerDisplayFloatingDescription": "A small timer you can drag to a comfortable position.",
+  "androidTimerDisplayCapsuleDescription": "A compact timer stays at the top, below the status bar.",
+  "androidTimerDisplayOverlayPermission": "Display over other apps",
+  "androidTimerDisplayChecking": "Checking…",
+  "androidTimerDisplayAllowed": "Allowed",
+  "androidTimerDisplayPermissionNeeded": "Permission needed",
+  "androidTimerDisplayUnknown": "Status unknown",
+  "androidTimerDisplayGrantPermission": "Allow display over other apps",
+  "androidTimerDisplayOpenSettings": "Overlay settings",
+  "androidTimerDisplayPermissionHint": "Allow Lumen Focus to display over other apps in system settings. Your timer still works without this permission.",
+  "androidTimerDisplayPermissionReadError": "Could not check the permission. Open overlay settings to review it.",
+  "androidTimerDisplaySettingsOpenError": "Could not open overlay settings. Find Lumen Focus in your device settings.",
+  "startupTitle": "Lumen Focus could not start",
+  "startupDescription": "Restart the app and check that your device has available storage.",
+  "copy10dfedbde8": "The file is empty or exceeds 20 MB. Choose a smaller JSON backup.",
+  "copy69cb9227b7": "This backup version is unsupported. Choose a supported Lumen Focus JSON backup.",
+  "copy1f699820cf": "A wallpaper exceeds 5 MB. Resize it and export again.",
+  "copy24fa47cae3": "Wallpaper data is incomplete or unsafe. Your existing data has not changed.",
+  "copy1aa10a636c": "The backup is invalid or contains broken references. Choose a complete Lumen Focus JSON backup.",
+  "copye1ed1e9169": "Recovery was interrupted and some data may have changed. Keep your backup file and import it again.",
+  "copybb77bc324b": "Could not complete the operation. Check file access and free space, then try again.",
+  "copy17eebc95e5": "Lumen Focus backup",
+  "copyb2449f7b11": "Sharing cancelled.",
+  "copye13237561c": "Your backup is ready in the system share sheet.",
+  "copy48f0596c0b": "Export backup",
+  "copy66ac47bf99": "Export cancelled.",
+  "copy8cfb66dbea": "Backup exported, including settings and current wallpapers.",
+  "copyc62824cfe3": "Choose a JSON backup",
+  "copya54376ee37": "Backup imported. The current timer has been reset.",
+  "copy5a40d51e65": "CLEAR DATA",
+  "copya6ec18e391": "Data on this device has been cleared and settings reset.",
+  "copyf8574dcd1a": "Data & backup",
+  "copy965a990ca4": "The app stores tasks, sessions and settings on your device. Export a JSON backup before changing devices.",
+  "copy756c8536e5": "Backup checked",
+  "copy2afc48fea7": "This is a data-only backup. Your display and sound settings will be kept.",
+  "copy059744f988": "Import replaces tasks, sessions, goals and presets on this device, and stops the current timer. Export your current data first if needed.",
+  "copya71d0f39c2": "Replace & import",
+  "copyb0f25cbc8d": "Cancel import",
+  "copy40503e1076": "Clear all data on this device",
+  "copyd0bad83755": "Tasks, focus sessions, goals, badges, presets, imported wallpapers and settings will be removed. This cannot be undone. Save a backup first.",
+  "copy1f3c1e04da": "Permanently clear data",
+  "copy8253f925af": "Keep my data",
+  "copy4fd6c9ba24": "Export JSON backup",
+  "copy81185e4a64": "Save tasks, sessions, goals, settings and wallpapers",
+  "copy245fed3ecc": "Share backup",
+  "copye3140e5153": "Send a JSON file to a destination you choose",
+  "copy2c18f341b4": "Import JSON backup",
+  "copy7a1eac1369": "Check the file before confirming replacement",
+  "copy5e03588964": "Clear data",
+  "copyfc7ea30a1b": "Requires a typed confirmation",
+  "copy9730a72f4d": "Backups are limited to 20 MB, with up to 5 MB per wallpaper. Files contain your tasks and notes. Store them somewhere you trust.",
+  "copy3dbf6536af": "Working. Please wait…",
+  "copye51b5449e5": "Could not save the setting. Try again.",
+  "copy07b7d7a07a": "Display",
+  "copya5cdd9b1f6": "Choose how your time appears.",
+  "copyb17c71d5e1": "FOCUS · TYPE PREVIEW",
+  "copy28c51c9844": "TIMER TYPEFACE",
+  "copy5b103db0e0": "System",
+  "copy713f4d9fa1": "Light",
+  "copyfdf1e0b02b": "Mono",
+  "copy0962f24fd7": "Serif",
+  "copyc67e561fed": "TIMER STYLE",
+  "copyc7da8bd1b0": "Fine ring",
+  "copy2a00ccc0d6": "Bold ring",
+  "copy93225cb570": "Digits",
+  "copya5efd0d8d0": "Flip clock",
+  "copy57cb6d1bf5": "Show seconds",
+  "copy1e447cde37": "Keep screen awake in immersive mode",
+  "copy2595ead835": "Keep the timer visible while you focus.",
+  "copyb8c8075270": "APPEARANCE",
+  "copy1f436457c6": "System",
+  "copyedd20386ac": "Light",
+  "copy15d090811c": "Dark",
+  "copy310f459270": "LANGUAGE",
+  "copy9d3b661e75": "Wallpaper & theme",
+  "copya984101ca1": "A different view for focus and rest",
+  "copy0ad5b990e9": "Timer settings",
+  "copyf480cc991d": "Sounds & notifications",
+  "copye25fe56724": "Alerts, ambient sound and permissions",
+  "copy4488dd9124": "Timer type, ring, screen and language",
+  "copyad11be78e2": "Goals & schedules",
+  "copy19c73da161": "Set a goal you can return to",
+  "copy4531d1f158": "Badge collection",
+  "copy20d365ea75": "Milestones from your focus journey",
+  "copya8575a6a6c": "Export, share, import and clear",
+  "copye409350800": "About Lumen Focus",
+  "copy5f8a5d2235": "Version 0.1.1 · Device storage",
+  "copy3bdcd439ff": "My space",
+  "copyf8df4b2c49": "Your rhythm, your view, your data",
+  "copy9037e357c0": "YOUR CURRENT RHYTHM",
+  "copy6518569046": "Make time. Leave space.",
+  "copyc22e87cd80": "About",
+  "copyeaad381417": "Version 0.1.1",
+  "copy00c616ca34": "FOCUS & REST",
+  "copy99b5f9c58b": "Do one thing at a time. Focus for 25 minutes, then rest for 5. After four rounds, take a longer break. Adjust the rhythm in Timer settings.",
+  "copy957f846b49": "YOUR DATA BELONGS TO YOU",
+  "copy755ca9630a": "No account is required. App features use tasks, focus sessions and settings stored on your device. Android is configured to disable cloud backup and exclude app data from system backup and device transfer. Enforcement still depends on the Android version, device manufacturer and system settings, and must be checked on the target device. iOS system backup is managed by device and iCloud settings. JSON files you choose to export or share are handed to your selected destination; keep them safe. Save a JSON backup before uninstalling or changing devices.",
+  "copy62476e0304": "Open-source licenses",
+  "copy9f8736ce7b": "License information could not be loaded.",
+  "copyafb24be9de": "Could not read permissions. Check system settings.",
+  "copy3c62e29800": "Could not request permission. Open system settings.",
+  "copy1b0a96d3d0": "Could not play the sound. Check your device volume.",
+  "copy101fad399c": "Checking…",
+  "copy049b837b6b": "Unavailable here",
+  "copydc6b5060e8": "Allowed",
+  "copyd65f371dd2": "Not allowed",
+  "copy836a2e3008": "Bell",
+  "copy7544e05d30": "Chime",
+  "copy660b629e13": "Singing bowl",
+  "copy938b32d355": "A gentle cue when it is time to change pace.",
+  "copy37429cd9f6": "END SOUND",
+  "copyd9a31a45e0": "Default ambient volume",
+  "copy99fd45468a": "Open ambient mixer",
+  "copy43ff3c8c6c": "Haptic feedback",
+  "copy6943971c22": "Ticking sound",
+  "copyb4a4fc138e": "Plays while your focus timer is running.",
+  "copy91992f037f": "REMINDER PERMISSIONS",
+  "copye0d1fbb42c": "Notifications",
+  "copyf4d4b5f5a7": "Exact alarms",
+  "copy8d8f4e36ab": "Allow notifications for timer and schedule reminders while the screen is locked or the app is closed. You can change this in system settings.",
+  "copy9016edf1e5": "Allow notifications",
+  "copy6a0e19b7e1": "Allow exact alarms",
+  "copybb29fcf4a1": "Find Lumen Focus in your device settings.",
+  "copy2d4e182e29": "System settings",
+  "copy9509694696": "Could not save the preset. Try again.",
+  "copy414c2063d5": "Undo",
+  "copy58315e59ab": "Could not restore the preset. Try again.",
+  "copy2e1cf41c1c": "Could not delete the preset. Try again.",
+  "copy9ca27ae3f2": "Find your rhythm. Changes save automatically.",
+  "copy708c99b3ef": "PRESETS · FOCUS / BREAK",
+  "copy6cadcf1b63": "Focus duration",
+  "copya2de87bb3b": "Short break",
+  "copyc8fd541c14": "Long break",
+  "copy21c8e9a81c": "Long break after",
+  "copyb27e86fbb8": "MY PRESETS",
+  "copy2b6330939f": "Delete preset",
+  "copycf5204e80a": "Saved presets could not be loaded.",
+  "copyd220332704": "Preset name",
+  "copy6299928dd9": "For example: Reading",
+  "copyd94a8eaf28": "Cancel",
+  "copy6ca89dcf76": "Save as a custom preset",
+  "copy3b97659d6d": "AUTOMATIC TRANSITIONS",
+  "copy2ed325863d": "Start breaks automatically",
+  "copya94f6630ef": "Start the next focus automatically",
+  "copyf622a15fcb": "Strict mode",
+  "copyadbafc5f8c": "Pause is disabled during focus. Hold Give up to stop.",
+  "copy4f210530eb": "MIN · FOCUS / BREAK",
+  "copyfbd8cee012": "Close",
+  "copy0c0fd32789": "Could not save. Try again or skip this step.",
+  "copy310f51354e": "A reminder at the right time",
+  "copy8096e2c1ae": "Choose after seeing what reminders are used for.",
+  "copy506149bf84": "Get a gentle cue when focus ends, and a reminder when a planned session starts. Reminders can arrive while your screen is locked or the app is closed.",
+  "copyb73959e9ea": "Notifications are optional. Change your choice in system settings at any time.",
+  "copy604a94ba20": "Continue to notification permission",
+  "copy6dc2fb6c11": "Not now",
+  "copy25a2fa17c9": "Notifications are not enabled. You can still start and change this in settings later.",
+  "copyb326e56b27": "Focus for 25 minutes, then rest for 5 minutes",
+  "copy45002b7ca2": "ONE THING AT A TIME",
+  "copyd4fb767418": "Time to focus.\nSpace to breathe.",
+  "copy936cbfb8b0": "Focus for 25 minutes, rest for 5.\nAfter four rounds, take a longer break.",
+  "copy971dbda3af": "Find your focus view",
+  "copy142b53f2d0": "A view for your focus and rest.\nAdd your own photo in settings later.",
+  "copy3831feecfe": "Start with a small goal",
+  "copydb83291ce8": "Build a little focus each day. Change your goal at any time.",
+  "copy737860138c": "DAILY FOCUS ROUNDS",
+  "copydc69365215": "Decrease goal",
+  "copy3a6bfe32a7": "Increase goal",
+  "copy5f5002b668": "Let a reminder keep the time",
+  "copyb27471058f": "Get a reminder when focus ends or a planned session starts, even with your screen locked. Notifications are optional.",
+  "copy88a87b1828": "Notifications enabled",
+  "copy4ca735f883": "Requesting…",
+  "copyda2ee26a2f": "Learn about notifications",
+  "copy114a0e5d88": "Skip",
+  "copy4c8592ba9a": "Saving…",
+  "copy414cb1fe73": "Start focusing",
+  "copya4bd825580": "Continue",
+  "copy5bf6faaf7c": "Back",
+  "copy2638457f97": "Choose time",
+  "copyd258904abf": "Set time",
+  "copy9422756344": "Enter valid times and a focus duration.",
+  "copyf184dc45da": "Focus duration cannot exceed the time between start and end.",
+  "copy84df688dbc": "A focus record cannot end in the future.",
+  "copy873de788bb": "Could not save the record. Try again.",
+  "copy705005f2d5": "Keep the time you put in.",
+  "copy4371da783e": "Start",
+  "copy6d5eacb5a4": "End",
+  "copy053ac992d8": "Ends the next day",
+  "copyb9e60916cf": "Focused minutes",
+  "copy764bc68491": "Exclude any time spent paused",
+  "copyea28351f9d": "Task",
+  "copy7eb94f2df2": "Free focus",
+  "copyb1eff7f06e": "Note",
+  "copy422046635c": "What did you work on?",
+  "copy9a62c6f9c2": "Focus rating",
+  "copy9e4fa82b3d": "Count as a completed pomodoro",
+  "copy72b4dcfce6": "Save record",
+  "copydc5fe6dde0": "YOUR RHYTHM",
+  "copy64ef9563ff": "Time, well spent.",
+  "copy392837d566": "Goals and schedules",
+  "copy694eea04f8": "Could not load records",
+  "copy2cd6945de5": "Retry",
+  "copyc4011a836e": "This week",
+  "copy90075b23b2": "All time",
+  "copy9868208e88": "Previous period",
+  "copy959d0e0f6d": "Next period",
+  "copyb1381ce48f": "Focus records",
+  "copy723e7e56b1": "Add record",
+  "copy6277d13dd0": "Make time for what matters",
+  "copy5006b86cfb": "Complete a focus session, or add time you already spent.",
+  "copy8b3d5bc2b6": "Add a focus record",
+  "copy84f0e93930": "Show more records",
+  "copy0dbef4ae65": "Today's focus",
+  "copy5062d0dde2": "minutes",
+  "copy7b17fd9824": "Focus record deleted",
+  "copy0135bb3755": "Could not delete the record. Try again.",
+  "copycfd01bca13": "Could not restore the record. Try again.",
+  "copyed035142dc": "Edit",
+  "copy6cba6a2c08": "Delete",
+  "copyeb2f42ff32": " +1 day",
+  "copybdc91e75e7": "Partial session",
+  "copy76c71c02ea": "Today",
+  "copyf2a820f96a": "Add record",
+  "copy4152ea98f9": "Could not load records. Retry",
+  "copy744e9ac782": "No records in this period",
+  "copya9bf15a27b": "Focus duration chart. Tap a bar to view records.",
+  "copyb1e6ac2ace": "Your focus hours",
+  "copy33f1d3b2fe": "Finish a session to find your rhythm",
+  "copy5acea48977": "Where your time goes",
+  "copy9012e917a7": "Tap a list to filter records",
+  "copy86bd85a49b": "Your lists will appear after a focus session",
+  "copyee26243ccb": "hours",
+  "copy279031b7ed": "Every day counts",
+  "copy635fda84e6": "Previous year",
+  "copy1211c97259": "Next year",
+  "copye397a4bd6b": "M",
+  "copy85dee2f1a9": "W",
+  "copya1e69d74b2": "F",
+  "copy99e64e23d8": "Less",
+  "copy641af594da": "More",
+  "copyfdd29e41eb": "First light",
+  "copy9a94715afb": "Kept a promise",
+  "copyef2e785735": "A deeper hour",
+  "copy55089fb534": "Ten intentions",
+  "copy0b5e2c8f28": "A seven-day rhythm",
+  "copy143271fd8e": "A hundred moments",
+  "copy8edca1229c": "Early light",
+  "copy9ddcb5c6d8": "Quiet night",
+  "copy69b8e1cbc0": "Record your first focus session",
+  "copy7f4001d282": "Reach all of your daily goals",
+  "copy4b6c3f88e6": "Focus for 60 minutes in a day",
+  "copyd5a6787da8": "Complete 10 pomodoros",
+  "copy245cbd4c08": "Reach your daily goals for 7 days",
+  "copy3506eae67e": "Complete 100 pomodoros",
+  "copy8f39972987": "Start and finish a session begun from 05:00–08:00",
+  "copyec74e9dc79": "Complete a session begun after 22:00",
+  "copy886ecc6942": "Little proofs of intention.",
+  "copybea64a3bcb": "Earned",
+  "copy04dd60ae0a": "Keep focusing to earn this badge",
+  "copy008f981397": "Got it",
+  "copy612859beb2": "Yet to shine",
+  "copyc5b05d1dda": "Goal deleted",
+  "copy786e9ed1db": "Could not update. Try again.",
+  "copy710ae08c1f": "Schedule deleted",
+  "copyd40ff650a4": "A little direction, every day.",
+  "copy5493876e6b": "Badges",
+  "copye280b3c238": "Goals",
+  "copy3efc8ee7d7": "Schedules",
+  "copyaacf717537": "Could not load. Retry",
+  "copycc9a17fbe5": "Start with one small goal",
+  "copy97bae2d4b9": "A few pomodoros a day, or a few hours a week. You choose.",
+  "copybbd1c686e9": "Put focus on your calendar",
+  "copy5c58a634e8": "Set a regular time for a gentle reminder.",
+  "copy30dbdeeb99": "Paused",
+  "copyb21c857558": "Goal reached. Nicely done.",
+  "copye28a448e3c": "At your own pace",
+  "copyc577c39bef": "Edit goal",
+  "copy0a158b068f": "Delete goal",
+  "copy06ab31f865": "Every day",
+  "copy93fe6b8483": "No days selected",
+  "copy341d1cab2a": "Edit schedule",
+  "copy46f924e682": "Delete schedule",
+  "copy7bf433ccff": "Enter a target of 1–100 pomodoros or 1–10080 minutes.",
+  "copyd82c9400d0": "Choose a list.",
+  "copyf683661b87": "Could not save. Try again.",
+  "copy73d1505ab3": "Choose a pace you can return to.",
+  "copy5620083895": "Goal type",
+  "copy983da1874c": "Daily pomodoros",
+  "copy3564d3dd46": "Daily focus minutes",
+  "copy87be5e1325": "Weekly focus minutes",
+  "copy7a1f325345": "Weekly list goal",
+  "copyf9a7c7e952": "List",
+  "copy49059a3fa2": "Create a list on the Tasks page first.",
+  "copy353baceb03": "Target",
+  "copyc71285163b": "pomodoros",
+  "copy7b3b996d11": "Enable goal",
+  "copy6cdb720e47": "Choose at least one day, or disable this schedule.",
+  "copy8e1c2e4dea": "Could not save the schedule. Try again.",
+  "copy98946fe29b": "A gentle reminder. Tap it to open your focus session.",
+  "copy260ab59a90": "Repeat on",
+  "copyfa76475351": "Weekdays",
+  "copy63c56a21d5": "Weekends",
+  "copy1f179c3655": "Preselected task",
+  "copy41d48cad57": "Enable reminder",
+  "copyc3ea0ed2a7": "Reminders use this device’s local time. Check notification access in Sounds & notifications.",
+  "copyf37da3b6c3": "TODAY, WELL SPENT",
+  "copyc24523e9cb": "Today's goal,\nbeautifully done.",
+  "copy84b2724753": "Take a moment to enjoy it",
+  "copyab3fd12921": "Daily pomodoros",
+  "copyf951c3236e": "Daily focus",
+  "copy45decad7c6": "Weekly focus",
+  "copy4250212f74": "Give your focus a goal",
+  "copya1c9b1fc44": "Set a goal and a focus reminder",
+  "copy4fbc442cfa": "My badges",
+  "copyc91ab97d98": "Room for sound",
+  "copye3acd139ca": "Find a mix that feels like your pace",
+  "copy868dab5560": "Preparing your mix",
+  "copy0d71142956": "Your mix is playing",
+  "copyd65d2fcf09": "Quiet is good, too",
+  "copycbd9a0d2be": "Soundscapes",
+  "copy6e10536ea2": "Play your selected mix",
+  "copy3d0a4c2039": "Master volume",
+  "copyad6c984911": "Pause during breaks",
+  "copyaedaa152e2": "Audio is unavailable. Check device volume and try again.",
+  "copy0d5cc9f847": "Session alert",
+  "copy5c6ec670d7": "Timer tick",
+  "copy0dce0741be": "A little room for focus",
+  "copyf0dd44a7c6": "Focus",
+  "copyb859bed42d": "Rest",
+  "copy019ec6fffd": "Add photo",
+  "copy7c31f714be": "Solid color",
+  "copye97470cfea": "Gradients",
+  "copya98e24f8ca": "Blur",
+  "copy901a1e954d": "Shade",
+  "copy306e173f22": "The overlay adjusts automatically to keep text readable.",
+  "copy70eee7c7cf": "Match wallpaper colors",
+  "copy7cd824ffc2": "Accent color",
+  "copy0f2b6402a6": "Auto",
+  "copy29adadc267": "Apply wallpaper",
+  "copy7279cc13aa": "Photos: Unsplash · Original gradients & soundscapes",
+  "copy0fc55fd728": "Gradient",
+  "copy9f351afcfa": "Crop photo",
+  "copy6d8e64dfe5": "Could not open the photo. Check photo access and try again.",
+  "copy6e9aaa3219": "Choose color",
+  "copy83899acc46": "Hue",
+  "copyfc2f52fd8e": "Saturation",
+  "copy921e925a5d": "Brightness",
+  "copy54886888c3": "Use this color",
+  "copy1abc21e047": "Wallpaper could not be saved. Please try again.",
+  "copyc79284c31d": "Live preview",
+  "copybafb97cd53": "All",
+  "copy9ff135c083": "Nature",
+  "copyeaf0395024": "City",
+  "copyb517f686b1": "Minimal",
+  "copyaa46ff04ec": "Task deleted",
+  "copy063e8aa922": "A timer is already active. Finish the current focus first.",
+  "copy1466170a64": "New task",
+  "copy22f1f2f5fd": "TASK LEDGER",
+  "copy9cfe556ec0": "Make room for what matters.",
+  "copy2add18dfdb": "Manage projects",
+  "copyc2ae26e4bd": "All projects",
+  "copy8da6f090ef": "Projects",
+  "copy366fee6657": "On the horizon",
+  "copy58782c566c": "Completed",
+  "copy1670bef3c2": "Swipe to act · hold to reorder",
+  "copy9f89b87f97": "Restore",
+  "copy23c91b78cd": "Done",
+  "copy7cfc7a384d": "Mark as open",
+  "copyfd4448459f": "Complete task",
+  "copy84ac0713a7": "Subtask ·",
+  "copy04cbb1900b": "Start focus for this task",
+  "copyc9eb16c472": "Add subtask",
+  "copy1b86306cd9": "Nothing completed yet",
+  "copyadaf825721": "A little breathing room.",
+  "copy5e3acccbd3": "Finished tasks will be kept here.",
+  "copy8049e57edf": "Capture the next thing on your mind.",
+  "copy881ffbd73a": "Create your first task",
+  "copy8ba0913b69": "Tasks could not be loaded",
+  "copy053480f229": "Try again",
+  "copybf1ca1e28a": "New task",
+  "copy5795ac949d": "Add a subtask",
+  "copyac200d12cb": "Edit task",
+  "copyfd08df6fc3": "What needs doing?",
+  "copye7ded3bb51": "Title",
+  "copy2fd72ad93c": "Pomodoros",
+  "copy0f04f9395a": "Decrease",
+  "copye2580a8b8f": "Increase",
+  "copy307dd9cf0b": "Priority",
+  "copy7a05b0c011": "Organize",
+  "copy5e3a0bf829": "Due date",
+  "copy05c588b193": "Reminder",
+  "copy62c7e53ca7": "Repeat",
+  "copy5b9cf6ea35": "Notes",
+  "copy7e800b4b31": "Add a little context…",
+  "copy4d5762632b": "Save task",
+  "copy38c60d2ee8": "Choose due date",
+  "copyec9ef27ba8": "Set a reminder",
+  "copy5f5e151063": "Reminder time",
+  "copy28ea0ff0e2": "Hour",
+  "copy791c815fda": "Minute",
+  "copyadeaf1752f": "Apply date",
+  "copye06a979f8e": "Choose a project",
+  "copy94d124dce2": "No project",
+  "copy7164bdadb3": "Clear",
+  "copy3cbc61cd2f": "Repeat on",
+  "copy9d4c15d038": "Apply",
+  "copy9b2d8be23b": "Repeat on which day?",
+  "copya54f77766f": "Day of month (1–31)",
+  "copy891f3045c0": "New",
+  "copyc0ed8d2b6e": "Projects keep related tasks together.",
+  "copya70de34e4d": "Delete project",
+  "copy2308993571": "New project",
+  "copy84f28b852b": "Name",
+  "copy64f9f5f785": "Create project",
+  "copy66bb480038": "Project deleted",
+  "copy15ea695c95": "No priority",
+  "copyf91dcfe05a": "Low priority",
+  "copy6257fd6f0f": "Medium priority",
+  "copyaea08b9581": "High priority",
+  "message184db490": "{value0} tasks · {value1} sessions · {value2} goals",
+  "@message184db490": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      },
+      "value2": {
+        "type": "String"
+      }
+    }
+  },
+  "messagecd789900": "Type “{value0}” to confirm",
+  "@messagecd789900": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message6dbf3c6e": "{value0} min focus · {value1} min break",
+  "@message6dbf3c6e": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "messagefdf42f3c": "Preview {value0}",
+  "@messagefdf42f3c": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message75e9afaa": "Deleted “{value0}”",
+  "@message75e9afaa": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messagea2451258": "{value0} min",
+  "@messagea2451258": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messageb73698fd": "{value0} rounds",
+  "@messageb73698fd": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messageb9bceb5b": "{value0} minutes focus, {value1} minutes break, long break after {value2} rounds",
+  "@messageb9bceb5b": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      },
+      "value2": {
+        "type": "String"
+      }
+    }
+  },
+  "message478966a0": "A longer break after {value0} rounds",
+  "@message478966a0": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messageabfcd5c9": "{value0} focus rounds per day",
+  "@messageabfcd5c9": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messageddcf6470": "About {value0} minutes of focus",
+  "@messageddcf6470": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message93410f21": "Introduction, step {value0} of 3",
+  "@message93410f21": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messagee44fbca4": "{value0} hr",
+  "@messagee44fbca4": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message4bd64055": "{value0} hr {value1} min",
+  "@message4bd64055": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "message73557fc5": "{value0} stars",
+  "@message73557fc5": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messagea39ec421": "{value0}/{value1}/{value2}",
+  "@messagea39ec421": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      },
+      "value2": {
+        "type": "String"
+      }
+    }
+  },
+  "messagee17cf874": "{value0} / {value1}",
+  "@messagee17cf874": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "messagec174239f": "{value0}",
+  "@messagec174239f": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message0fc646b1": "{value0} pomodoros",
+  "@message0fc646b1": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message1605cd86": "Focus · {value0}/{value1}",
+  "@message1605cd86": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "messagef62f939d": "{value0} pomodoros. A little more intention.",
+  "@messagef62f939d": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message68609cc2": "{value0}/{value1}",
+  "@message68609cc2": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "message34b0f793": "{value0}",
+  "@message34b0f793": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message310e6a7d": "Peak hour · {value0}:00",
+  "@message310e6a7d": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messagee544c588": "{value0} days of focus",
+  "@messagee544c588": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message1ac09f56": "Best {value0} / day",
+  "@message1ac09f56": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message90d63288": "{value0} of {value1} badges earned",
+  "@message90d63288": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "message4a4809f3": "Earned {value0}/{value1}/{value2}",
+  "@message4a4809f3": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      },
+      "value2": {
+        "type": "String"
+      }
+    }
+  },
+  "message69947c39": "{value0} day streak",
+  "@message69947c39": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messageaabde282": "{value0} minutes of intention.\nMake a little room to rest, too.",
+  "@messageaabde282": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "messagec45282fd": "Badge earned · {value0}",
+  "@messagec45282fd": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message728c8d77": "{value1} · weekly",
+  "@message728c8d77": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "message0b86177d": "{value0} / {value1}",
+  "@message0b86177d": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "message197d9486": "{value0} / {value1} min",
+  "@message197d9486": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "messageae8a057d": "Goal {value0}% complete",
+  "@messageae8a057d": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "message1366d13f": "{value0} day streak",
+  "@message1366d13f": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      }
+    }
+  },
+  "copyfdb2098a12": "Focus cannot be paused in strict mode.",
+  "copye5f2ae771e": "Could not start the timer. Please retry.",
+  "copy72dc23f319": "What will you focus on?",
+  "copy799671ea63": "You can switch tasks after this interval.",
+  "copy6e509e2eca": "A little space, without a task",
+  "copydf8ae214ff": "Tasks could not load. Please try again.",
+  "copy37951fea78": "Add something you want to finish in Tasks.",
+  "copyc5b437fca0": "Immersion. Double tap the background to exit.",
+  "copy94f8b248f3": "Today",
+  "copyf58ab13f88": "Soundscape",
+  "copy5d6b3bf559": "Immersion",
+  "copy71fc12ed9f": "Your timer is kept. Retry syncing.",
+  "copy95d83892f4": "Review session",
+  "copyf55ca3af76": "Pause",
+  "copyf176dbf414": "Resume",
+  "copy2a9831884b": "Start focus",
+  "copy22472c965a": "Start break",
+  "copy6273bc500f": "Skip this interval",
+  "copy6fb15c0897": "Drag the dial to set time · Double tap to immerse",
+  "copyfe1b91e1b6": "Hold to abandon · Double tap to immerse",
+  "copy9b93121dbf": "Make room\nfor one good thing.",
+  "copy12a0d407a8": "Your review was not saved. Please retry.",
+  "copy8a77d9bbd1": "Could not start the timer. Please retry.",
+  "copy5cb04c0c98": "A moment well spent",
+  "copyc4c2960985": "THIS SESSION / MIN",
+  "copy341c2f61b8": "TODAY / MIN",
+  "copyca31fd77fc": "How focused did you feel?",
+  "copy7189957a19": "Leave a note (optional)",
+  "copyd5cf1a1d21": "What did you finish?",
+  "copy72589def92": "Return to break",
+  "copy295eb78e4b": "Start a break",
+  "copyabdae3c9ee": "One more focus",
+  "copy988a9a8a8f": "Hold for one second to abandon this interval",
+  "copyc5ac8e7481": "Hold for one second to abandon",
+  "copy99fddc203b": "Abandon",
+  "copy397372f84c": "remaining",
+  "copyfe050e095d": "PAUSED",
+  "copy673b66adc4": "ONE THING AT A TIME",
+  "copycaf083fe67": "Release to set duration",
+  "messageac699eb3": "{value0} / {value1} pomodoros",
+  "@messageac699eb3": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "message660c076a": "{value0} of {value1} pomodoros in this round",
+  "@message660c076a": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "message446ea1de": "{value0} open · {value1} completed",
+  "@message446ea1de": {
+    "placeholders": {
+      "value0": {
+        "type": "String"
+      },
+      "value1": {
+        "type": "String"
+      }
+    }
+  },
+  "recoveryRequiredTitle": "Restore your data first",
+  "recoveryRequiredMessage": "The previous data replacement did not finish. Editing and timers are temporarily paused to protect your records. Retry recovery before continuing.",
+  "recoveryRetry": "Retry recovery",
+  "recoveryRetryFailed": "Recovery could not finish. Check available device storage and try again, or reopen the app."
+}

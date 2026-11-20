@@ -1,0 +1,49 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// Android-only display channel, separate from the timer and notification ports.
+abstract final class AndroidTimerDisplay {
+  static const _channel = MethodChannel('lumen_focus/timer_display');
+
+  static bool get supported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  static Future<bool> canDrawOverlays() async {
+    if (!supported) return false;
+    final allowed = await _channel.invokeMethod<bool>('canDrawOverlays');
+    if (allowed == null) throw StateError('Overlay permission is unknown');
+    return allowed;
+  }
+
+  static Future<void> openOverlaySettings() => supported
+      ? _channel.invokeMethod<void>('openOverlaySettings')
+      : Future<void>.value();
+
+  static Future<bool> sync(Map<String, dynamic> snapshot) async {
+    if (!supported) return false;
+    try {
+      await _channel.invokeMethod<void>('sync', snapshot);
+      return true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static void setControlHandler(
+    Future<void> Function(Map<Object?, Object?>)? handler,
+  ) {
+    if (!supported) return;
+    _channel.setMethodCallHandler(
+      handler == null
+          ? null
+          : (call) async {
+              final data = call.arguments;
+              if (call.method == 'control' && data is Map<Object?, Object?>) {
+                await handler(data);
+              }
+            },
+    );
+  }
+}

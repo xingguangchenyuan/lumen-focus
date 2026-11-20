@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.ttf binary
+*.wasm binary
+# Preserve upstream font license text byte-for-byte.
+assets/fonts/*OFL.txt -text whitespace=-blank-at-eol

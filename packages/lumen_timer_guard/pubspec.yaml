@@ -1,0 +1,19 @@
+name: lumen_timer_guard
+description: Process-local Android engine lease for serialized foreground timer mutations.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.44.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: app.lumenfocus.timer_guard
+        pluginClass: LumenTimerGuardPlugin

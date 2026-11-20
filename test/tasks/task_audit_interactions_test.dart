@@ -1,0 +1,358 @@
+import 'dart:async';
+
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:lumen_focus/data/database.dart';
+import 'package:lumen_focus/data/models.dart';
+import 'package:lumen_focus/data/providers.dart';
+import 'package:lumen_focus/data/repository.dart';
+import 'package:lumen_focus/features/tasks/view/tasks_page.dart';
+
+class CompletionRepository extends FocusRepository {
+  CompletionRepository(super.database);
+
+  final completions = <({String id, bool completed})>[];
+  Completer<void>? beforeCompletion;
+
+  @override
+  Future<void> setTaskCompleted(
+    String id,
+    bool completed, {
+    DateTime? now,
+  }) async {
+    completions.add((id: id, completed: completed));
+    final gate = beforeCompletion;
+    beforeCompletion = null;
+    if (gate != null) await gate.future;
+    await super.setTaskCompleted(id, completed, now: now);
+  }
+}
+
+class TaskAuditHarness {
+  TaskAuditHarness(this.container, this.database, this.repository);
+
+  final ProviderContainer container;
+  final FocusDatabase database;
+  final CompletionRepository repository;
+
+  Future<List<FocusTask>> tasks(WidgetTester tester) async =>
+      (await tester.runAsync(() => repository.watchTasks().first))!;
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.runAsync(() async {
+      container.dispose();
+      await database.close().timeout(const Duration(seconds: 5));
+    });
+  }
+}
+
+Future<void> pumpTasks(WidgetTester tester) async {
+  for (var frame = 0; frame < 12; frame++) {
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<TaskAuditHarness> openTasks(
+  WidgetTester tester,
+  List<FocusTask> tasks, {
+  List<FocusProject> projects = const [],
+  FocusSession? session,
+  FocusSchedule? schedule,
+}) async {
+  final database = FocusDatabase(NativeDatabase.memory());
+  final repository = CompletionRepository(database);
+  await tester.runAsync(() async {
+    for (final project in projects) {
+      await repository.saveProject(project);
+    }
+    await repository.saveTasks(tasks);
+    if (session != null) await repository.saveSession(session);
+    if (schedule != null) await repository.saveSchedule(schedule);
+  });
+  final container = ProviderContainer(
+    overrides: [
+      databaseProvider.overrideWithValue(database),
+      repositoryProvider.overrideWithValue(repository),
+    ],
+  );
+  tester.view.physicalSize = const Size(360, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('en'), Locale('zh')],
+        theme: ThemeData(colorSchemeSeed: const Color(0xffb8bef7)),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.3),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: const TasksPage(),
+      ),
+    ),
+  );
+  await pumpTasks(tester);
+  return TaskAuditHarness(container, database, repository);
+}
+
+DateTime get currentCivilDay {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day);
+}
+
+FocusTask dailyTask(String id) => FocusTask(
+  id: id,
+  title: 'Daily chapter',
+  createdAt: currentCivilDay,
+  dueAt: currentCivilDay,
+  recurrence: 'daily',
+);
+
+Future<void> tapUndo(WidgetTester tester) async {
+  final undo = find.widgetWithText(SnackBarAction, 'Undo');
+  expect(undo, findsOneWidget);
+  await tester.tap(undo);
+  await pumpTasks(tester);
+}
+
+void main() {
+  setUpAll(() => initializeDateFormatting('en'));
+
+  testWidgets('R2 checkbox and snackbar undo use one transactional lifecycle', (
+    tester,
+  ) async {
+    final harness = await openTasks(tester, [dailyTask('today')]);
+    try {
+      final gate = Completer<void>();
+      harness.repository.beforeCompletion = gate;
+      final checkbox = find.byKey(const ValueKey('task-toggle-today'));
+      await tester.tap(checkbox);
+      // The old rendered row may receive a second tap before its stream update.
+      await tester.tap(checkbox);
+      expect(harness.repository.completions, [(id: 'today', completed: true)]);
+      gate.complete();
+      await pumpTasks(tester);
+      final completed = await harness.tasks(tester);
+      expect(completed, hasLength(2));
+      expect(
+        completed.singleWhere((task) => task.id == 'today').isCompleted,
+        isTrue,
+      );
+      final next = completed.singleWhere((task) => task.id != 'today');
+      expect(
+        next.reminderAt,
+        isNull,
+        reason: 'No UI path may create a midnight reminder.',
+      );
+      expect(next.generatedFromTaskId, 'today');
+      expect(
+        find.text('Daily chapter'),
+        findsNothing,
+        reason: 'Tomorrow is not another item in today\'s recurrence bucket.',
+      );
+
+      await tapUndo(tester);
+      final restored = await harness.tasks(tester);
+      expect(restored, hasLength(1));
+      expect(restored.single.id, 'today');
+      expect(restored.single.isCompleted, isFalse);
+      expect(harness.repository.completions, [
+        (id: 'today', completed: true),
+        (id: 'today', completed: false),
+      ]);
+      expect(find.text('Daily chapter'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('task-toggle-today')));
+      await pumpTasks(tester);
+      final again = await harness.tasks(tester);
+      expect(again, hasLength(2));
+      expect(again.where((task) => !task.isCompleted), hasLength(1));
+      expect(again.every((task) => task.reminderAt == null), isTrue);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await harness.close(tester);
+    }
+  });
+
+  testWidgets(
+    'R2 swipe completion and undo reuse an edited generated instance',
+    (tester) async {
+      final harness = await openTasks(tester, [dailyTask('swipe')]);
+      try {
+        final card = find.byKey(const ValueKey('slide-swipe'));
+        await tester.drag(card, const Offset(240, 0));
+        await pumpTasks(tester);
+        final complete = find.descendant(
+          of: card,
+          matching: find.widgetWithText(SlidableAction, 'Done'),
+        );
+        expect(complete, findsOneWidget);
+        await tester.tap(complete);
+        await pumpTasks(tester);
+        final next = (await harness.tasks(tester))
+            .singleWhere((task) => task.id != 'swipe');
+        await tester.runAsync(
+          () => harness.repository.saveTask(
+            next.copyWith(title: 'Edited next instance'),
+          ),
+        );
+        await pumpTasks(tester);
+        await tapUndo(tester);
+        final undone = await harness.tasks(tester);
+        expect(undone, hasLength(2));
+        expect(
+          undone.singleWhere((task) => task.id == next.id).title,
+          'Edited next instance',
+        );
+        expect(
+          undone.singleWhere((task) => task.id == 'swipe').isCompleted,
+          isFalse,
+        );
+        await tester.tap(find.byKey(const ValueKey('task-toggle-swipe')));
+        await pumpTasks(tester);
+        final repeated = await harness.tasks(tester);
+        expect(repeated, hasLength(2));
+        expect(repeated.singleWhere((task) => !task.isCompleted).id, next.id);
+        expect(harness.repository.completions, [
+          (id: 'swipe', completed: true),
+          (id: 'swipe', completed: false),
+          (id: 'swipe', completed: true),
+        ]);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await harness.close(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'R1 deep project descendants delete and undo atomically, retaining history',
+    (tester) async {
+      final day = currentCivilDay;
+      FocusTask node(
+        String id,
+        String? parent,
+        int order, {
+        String? project,
+        DateTime? due,
+      }) => FocusTask(
+        id: id,
+        title: id,
+        parentId: parent,
+        projectId: project,
+        dueAt: due ?? day,
+        sortOrder: order,
+        createdAt: day,
+      );
+      final original = [
+        node('Deep', 'Grandchild', 1),
+        node('Orphan', 'deleted-history', 2),
+        node('Grandchild', 'Child', 3),
+        node(
+          'Future',
+          'Deep',
+          4,
+          due: DateTime(day.year, day.month, day.day + 1),
+        ),
+        node('Child', 'Root', 5),
+        node('Root', null, 6, project: 'study'),
+      ];
+      final harness = await openTasks(
+        tester,
+        original,
+        projects: const [FocusProject(id: 'study', name: 'Study')],
+        session: FocusSession(
+          id: 'history',
+          taskId: 'Grandchild',
+          phase: TimerPhase.focus,
+          startedAt: day,
+          endedAt: day.add(const Duration(minutes: 1)),
+          plannedSeconds: 60,
+          actualSeconds: 60,
+        ),
+        schedule: FocusSchedule(
+          id: 'plan',
+          hour: 9,
+          minute: 0,
+          weekdays: [day.weekday],
+          taskId: 'Future',
+        ),
+      );
+      try {
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Study'));
+        await pumpTasks(tester);
+        expect(find.text('Orphan'), findsNothing);
+        expect(find.text('Future'), findsNothing);
+        expect(find.text('Root'), findsOneWidget);
+        final scrollable = find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(
+          find.text('Deep'),
+          180,
+          scrollable: scrollable,
+        );
+        await pumpTasks(tester);
+        expect(find.text('Deep'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.scrollUntilVisible(
+          find.text('Root'),
+          -180,
+          scrollable: scrollable,
+        );
+        await pumpTasks(tester);
+        final rootCard = find.byKey(const ValueKey('slide-Root'));
+        await tester.drag(rootCard, const Offset(-240, 0));
+        await pumpTasks(tester);
+        final delete = find.descendant(
+          of: rootCard,
+          matching: find.widgetWithText(SlidableAction, 'Delete'),
+        );
+        await tester.tap(delete);
+        await pumpTasks(tester);
+        expect((await harness.tasks(tester)).map((task) => task.id), [
+          'Orphan',
+        ]);
+        final history = (await tester.runAsync(
+          () => harness.repository.watchSessions().first,
+        ))!;
+        final plans = (await tester.runAsync(
+          () => harness.repository.watchSchedules().first,
+        ))!;
+        expect(history.single.taskId, 'Grandchild');
+        expect(plans.single.taskId, 'Future');
+        await tapUndo(tester);
+        final restored = await harness.tasks(tester);
+        expect(
+          restored.map((task) => task.id).toSet(),
+          original.map((task) => task.id).toSet(),
+        );
+        expect(
+          {for (final task in restored) task.id: task.parentId},
+          {for (final task in original) task.id: task.parentId},
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        await harness.close(tester);
+      }
+    },
+  );
+}

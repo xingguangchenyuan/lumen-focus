@@ -1,0 +1,199 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen_focus/app/settings.dart';
+import 'package:lumen_focus/data/models.dart';
+import 'package:lumen_focus/data/providers.dart';
+import 'package:lumen_focus/features/settings/view/display_settings_sheet.dart';
+import 'package:lumen_focus/features/settings/view/timer_settings_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<ProviderContainer> testContainer() async {
+  SharedPreferences.setMockInitialValues({});
+  final preferences = await SharedPreferences.getInstance();
+  return ProviderContainer(
+    overrides: [
+      preferencesProvider.overrideWithValue(preferences),
+      presetsProvider.overrideWith((ref) => Stream.value(<TimerPreset>[])),
+    ],
+  );
+}
+
+Widget testApp(
+  ProviderContainer container,
+  Widget child, {
+  bool dark = false,
+}) => UncontrolledProviderScope(
+  container: container,
+  child: MaterialApp(
+    locale: const Locale('en'),
+    supportedLocales: const [Locale('zh'), Locale('en')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    theme: ThemeData(
+      colorSchemeSeed: const Color(0xffb8bef7),
+      brightness: dark ? Brightness.dark : Brightness.light,
+    ),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.3)),
+      child: child!,
+    ),
+    home: Scaffold(body: child),
+  ),
+);
+
+void smallViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(360, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+void main() {
+  testWidgets(
+    'timer presets update all four fields at 360 px and 1.3 text scale',
+    (tester) async {
+      smallViewport(tester);
+      final container = await testContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(testApp(container, const TimerSettingsSheet()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('50 / 10'));
+      await tester.pumpAndSettle();
+      final settings = container.read(settingsProvider);
+      expect(settings.focusMinutes, 50);
+      expect(settings.shortBreakMinutes, 10);
+      expect(settings.longBreakMinutes, 20);
+      expect(settings.longBreakEvery, 4);
+      await tester.ensureVisible(find.text('Strict mode'));
+      await tester.tap(find.byType(Switch).last);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).strictMode, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'display font and ring choices persist in light and dark layouts',
+    (tester) async {
+      smallViewport(tester);
+      final container = await testContainer();
+      addTearDown(container.dispose);
+      for (final dark in [false, true]) {
+        await tester.pumpWidget(
+          testApp(
+            container,
+            DisplaySettingsSheet(key: ValueKey(dark)),
+            dark: dark,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Mono'));
+        await tester.tap(find.text('Mono'));
+        await tester.pumpAndSettle();
+        expect(container.read(settingsProvider).fontStyle, 'mono');
+        await tester.ensureVisible(find.text('Flip clock'));
+        await tester.tap(find.text('Flip clock'));
+        await tester.pumpAndSettle();
+        expect(container.read(settingsProvider).ringStyle, 'flip');
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'Android background display persists both styles, with manual permission',
+    (tester) async {
+      smallViewport(tester);
+      final container = await testContainer();
+      addTearDown(container.dispose);
+      const channel = MethodChannel('lumen_focus/timer_display');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var opens = 0;
+      bool? granted = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'canDrawOverlays':
+            return granted ?? (throw PlatformException(code: 'read_failed'));
+          case 'openOverlaySettings':
+            opens++;
+            return null;
+          default:
+            throw MissingPluginException(call.method);
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(testApp(container, const DisplaySettingsSheet()));
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).androidTimerDisplay,
+          AndroidTimerDisplayMode.off);
+      expect(find.text('Permission needed'), findsNothing);
+
+      Future<void> select(String text, AndroidTimerDisplayMode mode) async {
+        final item = find.text(text);
+        await tester.ensureVisible(item);
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+        expect(container.read(settingsProvider).androidTimerDisplay, mode);
+        final raw = container.read(preferencesProvider).getString(settingsKey)!;
+        expect(AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>)
+            .androidTimerDisplay, mode);
+      }
+
+      await select('Floating window', AndroidTimerDisplayMode.floating);
+      expect(find.text('Permission needed'), findsOneWidget);
+      expect(opens, 0);
+      final allow = find.text('Allow display over other apps');
+      await tester.ensureVisible(allow);
+      await tester.tap(allow);
+      await tester.pumpAndSettle();
+      expect(opens, 1);
+      expect(find.text('Permission needed'), findsOneWidget);
+
+      final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+      granted = true;
+      lifecycle(AppLifecycleState.inactive);
+      lifecycle(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Allowed'), findsOneWidget);
+      await select('Top capsule', AndroidTimerDisplayMode.capsule);
+      expect(find.text('Allowed'), findsOneWidget);
+      expect(opens, 1);
+
+      granted = null;
+      lifecycle(AppLifecycleState.inactive);
+      lifecycle(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Status unknown'), findsOneWidget);
+      await select('Off', AndroidTimerDisplayMode.off);
+      expect(find.text('Status unknown'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'language can return to system rather than keeping a stale locale',
+    (tester) async {
+      smallViewport(tester);
+      final container = await testContainer();
+      addTearDown(container.dispose);
+      await container
+          .read(settingsProvider.notifier)
+          .update((s) => s.copyWith(locale: 'zh'));
+      await tester.pumpWidget(testApp(container, const DisplaySettingsSheet()));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('English'));
+      await tester.tap(find.text('English'));
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).locale, 'en');
+      // Appearance and language both have a System choice; the last is language.
+      await tester.tap(find.text('System').last);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).locale, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
