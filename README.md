@@ -2,7 +2,7 @@
 
 基于《番茄钟 App 前端执行方案》的 Flutter 手机应用。任务与专注记录保存在设备数据库，无账号或业务云同步、无运行时内容下载。Android 已配置系统备份／迁移排除规则，具体执行受系统和厂商影响；iOS 系统备份由设备设置管理。提供 Android、iOS 工程；Web 仅用于开发验收预览。
 
-当前源码版本 **0.1.1+2**，已包含 Android 悬浮小窗和顶部胶囊。历史 APK、构建产物及机器本地审查日志不纳入仓库；需在本机配置发布密钥后再构建正式 APK。
+当前源码版本 **0.1.1+2**，已包含 Android 悬浮小窗和顶部胶囊。Android 发布签名安装包请从 [v0.1.1 Release](https://github.com/xingguangchenyuan/lumen-focus/releases/tag/v0.1.1) 下载；证书指纹、校验方法和测试版迁移步骤见 [Android 发布签名](docs/android-signing.md)。签名私钥、密码和机器本地构建产物不纳入 Git 仓库。
 
 ## 快速开始
 
