@@ -112,18 +112,30 @@ class _BranchTransitionState extends State<_BranchTransition>
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _progress,
-    child: widget.child,
-    builder: (_, child) {
-      final progress = Curves.easeOutCubic.transform(_progress.value);
-      return Opacity(
-        opacity: progress,
-        child: Transform.translate(
-          offset: Offset(0, 8 * (1 - progress)),
-          child: child,
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final veil = Theme.of(context).colorScheme.surface;
+    return AnimatedBuilder(
+      animation: _progress,
+      child: widget.child,
+      builder: (_, child) {
+        final progress = Curves.easeOutCubic.transform(_progress.value);
+        // A saved layer over the page would force every frosted card to
+        // re-resolve its backdrop, which is what made the wallpaper visibly pop
+        // from sharp to blurred. Fading a plain veil keeps the page's layers
+        // stable, so the first frames of a newly visible branch stay smooth.
+        if (progress >= 1) return child!;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            child!,
+            IgnorePointer(
+              child: ColoredBox(
+                color: veil.withValues(alpha: .94 * (1 - progress)),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }

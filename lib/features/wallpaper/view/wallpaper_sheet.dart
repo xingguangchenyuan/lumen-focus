@@ -24,7 +24,7 @@ class WallpaperSheet extends ConsumerStatefulWidget {
 
 class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
   late WallpaperChoice _focus, _rest;
-  late double _blur, _shade;
+  late double _blur, _shade, _glass;
   late bool _follow;
   late int _themeColor;
   late ThemeMode _mode;
@@ -41,6 +41,7 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
     _blur = settings.wallpaperBlur;
     _previewBlur = _blur;
     _shade = settings.wallpaperShade;
+    _glass = settings.glassOpacity;
     _follow = settings.followWallpaper;
     _themeColor = settings.themeColor;
     _mode = settings.themeMode;
@@ -102,6 +103,7 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
                   choice: _choice,
                   blur: _previewBlur,
                   shade: _shade,
+                  glassOpacity: _glass,
                   follow: _follow,
                   themeColor: _themeColor,
                   themeMode: _mode,
@@ -193,10 +195,19 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
                     .6,
                     (value) => setState(() => _shade = value),
                   ),
+                  _slider(
+                    context.l10n.glassOpacityTitle,
+                    '${(_glass * 100).round()}%',
+                    _glass,
+                    1,
+                    (value) => setState(() => _glass = value),
+                    min: .2,
+                    divisions: 16,
+                  ),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
-                      context.l10n.copy306e173f22,
+                      context.l10n.glassOpacityHint,
                       style: TextStyle(fontSize: 11, color: context.muted),
                     ),
                   ),
@@ -288,8 +299,10 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
     String value,
     double current,
     double max,
-    ValueChanged<double> onChanged,
-  ) => Column(
+    ValueChanged<double> onChanged, {
+    double min = 0,
+    int? divisions,
+  }) => Column(
     children: [
       Row(
         children: [
@@ -304,9 +317,10 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
         ],
       ),
       Slider(
-        value: current.clamp(0, max),
+        value: current.clamp(min, max),
+        min: min,
         max: max,
-        divisions: max == 20 ? 20 : 60,
+        divisions: divisions ?? (max == 20 ? 20 : 60),
         label: value,
         onChanged: onChanged,
       ),
@@ -369,13 +383,8 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
       if (mounted && result != null) _select(result);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.copy6d8e64dfe5,
-            ),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(context.l10n.copy6d8e64dfe5)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -485,6 +494,7 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
               restWallpaper: _rest,
               wallpaperBlur: _blur,
               wallpaperShade: _shade,
+              glassOpacity: _glass,
               followWallpaper: _follow,
               themeColor: _themeColor,
               themeMode: _mode,
@@ -493,13 +503,8 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.copy1abc21e047,
-            ),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(context.l10n.copy1abc21e047)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -513,13 +518,14 @@ class WallpaperFocusPreview extends ConsumerWidget {
     required this.choice,
     this.blur = 0,
     this.shade = .18,
+    this.glassOpacity = 1,
     this.follow = true,
     this.themeColor = 0xffb8bef7,
     this.themeMode = ThemeMode.system,
     this.isBreak = false,
   });
   final WallpaperChoice choice;
-  final double blur, shade;
+  final double blur, shade, glassOpacity;
   final bool follow, isBreak;
   final int themeColor;
   final ThemeMode themeMode;
@@ -617,9 +623,15 @@ class WallpaperFocusPreview extends ConsumerWidget {
                     width: 86,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: fg.withValues(alpha: .13),
+                      color: fg.withValues(
+                        alpha: (.13 * glassOpacity).clamp(.03, .13),
+                      ),
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: fg.withValues(alpha: .18)),
+                      border: Border.all(
+                        color: fg.withValues(
+                          alpha: (.18 * glassOpacity).clamp(.04, .18),
+                        ),
+                      ),
                     ),
                     child: Icon(Icons.play_arrow_rounded, color: fg, size: 21),
                   ),

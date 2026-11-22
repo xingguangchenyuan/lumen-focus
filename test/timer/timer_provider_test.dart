@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -72,6 +73,23 @@ class RecordingEffects implements TimerEffects {
   }
 }
 
+class BlockingEffects implements TimerEffects {
+  final entered = Completer<void>();
+  final release = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<void> sync(
+    TimerState state,
+    DateTime now, {
+    required bool allowPause,
+  }) async {
+    calls++;
+    if (!entered.isCompleted) entered.complete();
+    await release.future;
+  }
+}
+
 class Harness {
   Harness({
     MemoryJournal? journal,
@@ -123,6 +141,47 @@ class Harness {
 }
 
 void main() {
+  test(
+    'phase selection completes while startup reminder sync is still pending',
+    () async {
+      final effects = BlockingEffects();
+      final journal = MemoryJournal();
+      final container = ProviderContainer(
+        overrides: [
+          timerJournalProvider.overrideWithValue(journal),
+          timerSessionWriterProvider.overrideWithValue(MemorySessions()),
+          timerClockProvider.overrideWithValue(
+            () => DateTime.utc(2026, 1, 6, 10),
+          ),
+          timerEffectsProvider.overrideWithValue(effects),
+          timerConfigurationProvider.overrideWithValue(
+            const TimerConfiguration(focusMinutes: 25),
+          ),
+        ],
+      );
+      final subscription = container.listen(timerProvider, (previous, next) {});
+      addTearDown(() {
+        subscription.close();
+        container.dispose();
+      });
+      final timer = container.read(timerProvider.notifier);
+
+      await effects.entered.future.timeout(const Duration(seconds: 1));
+      final switched = await timer
+          .setPhase(TimerPhase.shortBreak)
+          .timeout(const Duration(seconds: 1));
+
+      expect(switched, isTrue);
+      expect(container.read(timerProvider).phase, TimerPhase.shortBreak);
+      expect(container.read(timerProvider).plannedSeconds, 5 * 60);
+      expect(journal.data, isNotNull);
+      expect(effects.release.isCompleted, isFalse);
+
+      effects.release.complete();
+      await Future<void>.delayed(Duration.zero);
+    },
+  );
+
   test(
     'remaining time is derived from deadline after a background gap',
     () async {

@@ -184,6 +184,29 @@ void main() {
     },
   );
 
+  testWidgets('phase tabs switch directly to the selected timer rhythm', (
+    tester,
+  ) async {
+    final container = await focusHarness(tester);
+    final shortBreak = find.byKey(const ValueKey('phase-shortBreak'));
+    final longBreak = find.byKey(const ValueKey('phase-longBreak'));
+
+    await tester.ensureVisible(shortBreak);
+    expect(container.read(timerProvider).status, TimerStatus.idle);
+    expect(tester.widget<TextButton>(shortBreak).onPressed, isNotNull);
+    await tester.tap(shortBreak);
+    await tester.pumpAndSettle();
+    expect(container.read(timerProvider).phase, TimerPhase.shortBreak);
+    expect(container.read(timerProvider).plannedSeconds, 5 * 60);
+
+    await tester.tap(longBreak);
+    await tester.pumpAndSettle();
+    expect(container.read(timerProvider).phase, TimerPhase.longBreak);
+    expect(container.read(timerProvider).plannedSeconds, 15 * 60);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('immersion keeps only clock and task then double tap exits', (
     tester,
   ) async {
@@ -195,11 +218,10 @@ void main() {
     expect(find.byKey(const Key('immersive-clock')), findsOneWidget);
     expect(find.byKey(const Key('timer-main-button')), findsNothing);
     expect(tester.takeException(), isNull);
-    final background =
-        tester.getTopLeft(find.byType(FocusPage)) + const Offset(25, 120);
-    await tester.tapAt(background);
+    final dialCenter = tester.getCenter(find.byKey(const Key('timer-dial')));
+    await tester.tapAt(dialCenter);
     await tester.pump(const Duration(milliseconds: 60));
-    await tester.tapAt(background);
+    await tester.tapAt(dialCenter);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(container.read(timerProvider).immersive, isFalse);

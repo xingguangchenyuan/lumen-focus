@@ -35,6 +35,9 @@ class _FocusPageState extends ConsumerState<FocusPage>
   DateTime _lastInteraction = DateTime.now();
   int _lastShiftMinute = -1;
   Offset _clockOffset = Offset.zero;
+  final GlobalKey _dialHitRegionKey = GlobalKey();
+  DateTime? _lastTapAt;
+  Offset? _lastTapPosition;
   Timer? _burnInTimer;
   String? _playedCompletion;
   String? _announcingCompletion;
@@ -216,6 +219,36 @@ class _FocusPageState extends ConsumerState<FocusPage>
         );
       }
     }
+  }
+
+  void _onBackgroundPointerUp(PointerUpEvent event) {
+    final renderObject = _dialHitRegionKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) {
+      _lastTapAt = null;
+      _lastTapPosition = null;
+      return;
+    }
+    final origin = renderObject.localToGlobal(Offset.zero);
+    final dialBounds = origin & renderObject.size;
+    if (!dialBounds.contains(event.position)) {
+      _lastTapAt = null;
+      _lastTapPosition = null;
+      return;
+    }
+    final now = DateTime.now();
+    final previousAt = _lastTapAt;
+    final previousPosition = _lastTapPosition;
+    if (previousAt != null &&
+        previousPosition != null &&
+        now.difference(previousAt) <= const Duration(milliseconds: 320) &&
+        (event.position - previousPosition).distance <= 48) {
+      _lastTapAt = null;
+      _lastTapPosition = null;
+      _toggleImmersion();
+      return;
+    }
+    _lastTapAt = now;
+    _lastTapPosition = event.position;
   }
 
   void _toggleImmersion() {
@@ -400,197 +433,191 @@ class _FocusPageState extends ConsumerState<FocusPage>
 
     return Listener(
       onPointerDown: (_) => _interact(),
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onDoubleTap: _toggleImmersion,
-        child: SafeArea(
-          bottom: false,
-          child: AnimatedSwitcher(
-            duration: Duration(milliseconds: reducedMotion ? 0 : 300),
-            child: timer.immersive
-                ? Semantics(
-                    label: context.l10n.copyc5b437fca0,
-                    onTap: _toggleImmersion,
-                    child: Center(
-                      key: const Key('immersive-clock'),
-                      child: AnimatedContainer(
-                        duration: Duration(
-                          milliseconds: reducedMotion ? 0 : 1500,
-                        ),
-                        curve: Curves.easeInOut,
-                        transform: Matrix4.translationValues(
-                          _clockOffset.dx,
-                          _clockOffset.dy,
-                          0,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox.square(
-                              dimension: math.min(
-                                MediaQuery.sizeOf(context).width * .88,
-                                math.min(
-                                  500.0,
-                                  MediaQuery.sizeOf(context).height - 130,
-                                ),
-                              ),
-                              child: dial(immersive: true),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 32,
-                              ),
-                              child: Text(
-                                title,
-                                maxLines: 2,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: context.muted,
-                                  fontSize: 16,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+      onPointerUp: _onBackgroundPointerUp,
+      child: SafeArea(
+        bottom: false,
+        child: AnimatedSwitcher(
+          duration: Duration(milliseconds: reducedMotion ? 0 : 300),
+          child: timer.immersive
+              ? Semantics(
+                  label: context.l10n.copyc5b437fca0,
+                  onTap: _toggleImmersion,
+                  child: Center(
+                    key: const Key('immersive-clock'),
+                    child: AnimatedContainer(
+                      duration: Duration(
+                        milliseconds: reducedMotion ? 0 : 1500,
                       ),
-                    ),
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final wide =
-                          constraints.maxWidth >= 800 &&
-                          constraints.maxHeight >= 430;
-                      return Column(
-                        key: const Key('focus-content'),
+                      curve: Curves.easeInOut,
+                      transform: Matrix4.translationValues(
+                        _clockOffset.dx,
+                        _clockOffset.dy,
+                        0,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 16, 20, 8),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: GlassCard(
-                                      onTap: () => context.go('/stats'),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 12,
-                                      ),
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons
-                                                  .local_fire_department_outlined,
-                                              color: context.accent,
-                                              size: 19,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              context.l10n.copy94f8b248f3,
-                                              style: TextStyle(
-                                                color: context.muted,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 9),
-                                            Text(
-                                              '$today / $target',
-                                              style: TextStyle(
-                                                color: context.fg,
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  tooltip: context.l10n.copyf58ab13f88,
-                                  onPressed: () => showSoundSheet(context),
-                                  icon: Icon(
-                                    Icons.graphic_eq_rounded,
-                                    color: context.muted,
-                                    size: 23,
-                                  ),
-                                ),
-                                IconButton(
-                                  key: const Key('immersion-button'),
-                                  tooltip: context.l10n.copy5d6b3bf559,
-                                  onPressed: _toggleImmersion,
-                                  icon: Icon(
-                                    Icons.fullscreen_rounded,
-                                    color: context.muted,
-                                    size: 25,
-                                  ),
-                                ),
-                              ],
+                          SizedBox.square(
+                            key: _dialHitRegionKey,
+                            dimension: math.min(
+                              MediaQuery.sizeOf(context).width * .88,
+                              math.min(
+                                500.0,
+                                MediaQuery.sizeOf(context).height - 130,
+                              ),
                             ),
+                            child: dial(immersive: true),
                           ),
-                          if (timer.error != null)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24,
-                              ),
-                              child: GlassCard(
-                                padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.info_outline_rounded,
-                                      size: 18,
-                                      color: Color(0xffffcba8),
-                                    ),
-                                    const SizedBox(width: 9),
-                                    Expanded(
-                                      child: Text(
-                                        context.l10n.copy71fc12ed9f,
-                                        style: TextStyle(
-                                          color: context.fg,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => ref
-                                          .read(timerProvider.notifier)
-                                          .reconcile(),
-                                      child: Text(context.l10n.copy2cd6945de5),
-                                    ),
-                                  ],
-                                ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 32),
+                            child: Text(
+                              title,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: context.muted,
+                                fontSize: 16,
+                                letterSpacing: 1,
                               ),
                             ),
-                          Expanded(
-                            child: wide
-                                ? _wideLayout(
-                                    context,
-                                    timer,
-                                    settings,
-                                    title,
-                                    task,
-                                    dial(),
-                                  )
-                                : _portraitLayout(
-                                    context,
-                                    timer,
-                                    settings,
-                                    title,
-                                    task,
-                                    dial(),
-                                  ),
                           ),
                         ],
-                      );
-                    },
+                      ),
+                    ),
                   ),
-          ),
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final wide =
+                        constraints.maxWidth >= 800 &&
+                        constraints.maxHeight >= 430;
+                    return Column(
+                      key: const Key('focus-content'),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 16, 20, 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: GlassCard(
+                                    onTap: () => context.go('/stats'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons
+                                                .local_fire_department_outlined,
+                                            color: context.accent,
+                                            size: 19,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            context.l10n.copy94f8b248f3,
+                                            style: TextStyle(
+                                              color: context.muted,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 9),
+                                          Text(
+                                            '$today / $target',
+                                            style: TextStyle(
+                                              color: context.fg,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton(
+                                tooltip: context.l10n.copyf58ab13f88,
+                                onPressed: () => showSoundSheet(context),
+                                icon: Icon(
+                                  Icons.graphic_eq_rounded,
+                                  color: context.muted,
+                                  size: 23,
+                                ),
+                              ),
+                              IconButton(
+                                key: const Key('immersion-button'),
+                                tooltip: context.l10n.copy5d6b3bf559,
+                                onPressed: _toggleImmersion,
+                                icon: Icon(
+                                  Icons.fullscreen_rounded,
+                                  color: context.muted,
+                                  size: 25,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (timer.error != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: GlassCard(
+                              padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 18,
+                                    color: Color(0xffffcba8),
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      context.l10n.copy71fc12ed9f,
+                                      style: TextStyle(
+                                        color: context.fg,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => ref
+                                        .read(timerProvider.notifier)
+                                        .reconcile(),
+                                    child: Text(context.l10n.copy2cd6945de5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        Expanded(
+                          child: wide
+                              ? _wideLayout(
+                                  context,
+                                  timer,
+                                  settings,
+                                  title,
+                                  task,
+                                  dial(),
+                                )
+                              : _portraitLayout(
+                                  context,
+                                  timer,
+                                  settings,
+                                  title,
+                                  task,
+                                  dial(),
+                                ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
         ),
       ),
     );
@@ -657,20 +684,37 @@ class _FocusPageState extends ConsumerState<FocusPage>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      switch (phase) {
+                  AnimatedDefaultTextStyle(
+                    duration: Duration(
+                      milliseconds: MediaQuery.disableAnimationsOf(context)
+                          ? 0
+                          : 140,
+                    ),
+                    curve: Curves.easeOutCubic,
+                    style: TextStyle(
+                      color: timer.phase == phase ? context.fg : context.muted,
+                      fontSize: 12,
+                      fontWeight: timer.phase == phase
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(switch (phase) {
                         TimerPhase.focus => context.l10n.tabFocus,
                         TimerPhase.shortBreak => context.l10n.copya2de87bb3b,
                         TimerPhase.longBreak => context.l10n.copyc8fd541c14,
-                      },
-                      maxLines: 1,
-                      style: const TextStyle(fontSize: 12),
+                      }, maxLines: 1),
                     ),
                   ),
                   const SizedBox(height: 5),
-                  Container(
+                  AnimatedContainer(
+                    duration: Duration(
+                      milliseconds: MediaQuery.disableAnimationsOf(context)
+                          ? 0
+                          : 150,
+                    ),
+                    curve: Curves.easeOutCubic,
                     width: timer.phase == phase ? 14 : 0,
                     height: 2,
                     decoration: BoxDecoration(
@@ -860,7 +904,11 @@ class _FocusPageState extends ConsumerState<FocusPage>
               const SizedBox(height: 12),
               _phases(context, timer),
               const SizedBox(height: 6),
-              SizedBox.square(dimension: size, child: dial),
+              SizedBox.square(
+                key: _dialHitRegionKey,
+                dimension: size,
+                child: dial,
+              ),
               const SizedBox(height: 18),
               _rounds(context, timer, settings),
               const SizedBox(height: 28),
@@ -929,7 +977,13 @@ class _FocusPageState extends ConsumerState<FocusPage>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Flexible(child: AspectRatio(aspectRatio: 1, child: dial)),
+              Flexible(
+                child: AspectRatio(
+                  key: _dialHitRegionKey,
+                  aspectRatio: 1,
+                  child: dial,
+                ),
+              ),
               const SizedBox(height: 16),
               _rounds(context, timer, settings),
             ],

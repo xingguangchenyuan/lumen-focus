@@ -131,7 +131,10 @@ class _TimerDialState extends State<TimerDial>
     if (delta > math.pi) delta -= 2 * math.pi;
     if (delta < -math.pi) delta += 2 * math.pi;
     _lastAngle = angle;
-    _dragMinutes = (_dragMinutes + delta / (2 * math.pi) * 60).clamp(1, 180);
+    _dragMinutes = (_dragMinutes + delta / (2 * math.pi) * 60).clamp(
+      1,
+      maxMinutesForPhase(widget.state.phase).toDouble(),
+    );
     final minute = _dragMinutes.round();
     if (minute != (_previewMinutes ?? widget.state.plannedSeconds ~/ 60)) {
       setState(() => _previewMinutes = minute);
@@ -192,13 +195,23 @@ class _TimerDialState extends State<TimerDial>
               ? '${minutes + 1} ${context.l10n.copy5062d0dde2}'
               : null,
           decreasedValue: widget.state.status == TimerStatus.idle
-              ? '${(minutes - 1).clamp(1, 180)} ${context.l10n.copy5062d0dde2}'
+              ? '${(minutes - 1).clamp(1, maxMinutesForPhase(widget.state.phase))} ${context.l10n.copy5062d0dde2}'
               : null,
           onIncrease: widget.state.status == TimerStatus.idle
-              ? () => widget.onMinutesChanged((minutes + 1).clamp(1, 180))
+              ? () => widget.onMinutesChanged(
+                  (minutes + 1).clamp(
+                    1,
+                    maxMinutesForPhase(widget.state.phase),
+                  ),
+                )
               : null,
           onDecrease: widget.state.status == TimerStatus.idle
-              ? () => widget.onMinutesChanged((minutes - 1).clamp(1, 180))
+              ? () => widget.onMinutesChanged(
+                  (minutes - 1).clamp(
+                    1,
+                    maxMinutesForPhase(widget.state.phase),
+                  ),
+                )
               : null,
           child: GestureDetector(
             key: const Key('timer-dial'),

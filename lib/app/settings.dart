@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/timer_limits.dart';
 import '../data/providers.dart';
 
 const settingsKey = 'app_settings_v1';
@@ -91,6 +92,7 @@ class AppSettings {
     ),
     this.wallpaperBlur = 0,
     this.wallpaperShade = .18,
+    this.glassOpacity = 1,
     this.followWallpaper = true,
     this.themeColor = 0xffb8bef7,
   });
@@ -113,7 +115,7 @@ class AppSettings {
       followWallpaper;
   final String fontStyle, ringStyle, alertSound;
   final String? locale;
-  final double noiseVolume, wallpaperBlur, wallpaperShade;
+  final double noiseVolume, wallpaperBlur, wallpaperShade, glassOpacity;
   final Map<String, double> noiseMix;
   final ThemeMode themeMode;
   final AndroidTimerDisplayMode androidTimerDisplay;
@@ -146,6 +148,7 @@ class AppSettings {
     WallpaperChoice? restWallpaper,
     double? wallpaperBlur,
     double? wallpaperShade,
+    double? glassOpacity,
     bool? followWallpaper,
     int? themeColor,
   }) => AppSettings(
@@ -175,6 +178,7 @@ class AppSettings {
     restWallpaper: restWallpaper ?? this.restWallpaper,
     wallpaperBlur: wallpaperBlur ?? this.wallpaperBlur,
     wallpaperShade: wallpaperShade ?? this.wallpaperShade,
+    glassOpacity: glassOpacity ?? this.glassOpacity,
     followWallpaper: followWallpaper ?? this.followWallpaper,
     themeColor: themeColor ?? this.themeColor,
   );
@@ -206,6 +210,7 @@ class AppSettings {
     'restWallpaper': restWallpaper.toJson(),
     'wallpaperBlur': wallpaperBlur,
     'wallpaperShade': wallpaperShade,
+    'glassOpacity': glassOpacity,
     'followWallpaper': followWallpaper,
     'themeColor': themeColor,
   };
@@ -222,7 +227,12 @@ class AppSettings {
     );
     const defaults = AppSettings();
     return defaults.copyWith(
-      focusMinutes: intSetting('focusMinutes', 25, 1, 180),
+      focusMinutes: intSetting(
+        'focusMinutes',
+        25,
+        minTimerMinutes,
+        maxFocusMinutes,
+      ),
       shortBreakMinutes: intSetting('shortBreakMinutes', 5, 1, 60),
       longBreakMinutes: intSetting('longBreakMinutes', 15, 1, 120),
       longBreakEvery: intSetting('longBreakEvery', 4, 1, 12),
@@ -263,6 +273,7 @@ class AppSettings {
             ),
       wallpaperBlur: doubleSetting('wallpaperBlur', 0, 0, 20),
       wallpaperShade: doubleSetting('wallpaperShade', .18, 0, .6),
+      glassOpacity: doubleSetting('glassOpacity', 1, .2, 1),
       followWallpaper: json['followWallpaper'] as bool?,
       themeColor: intSetting('themeColor', 0xffb8bef7, 0, 0xffffffff),
     );

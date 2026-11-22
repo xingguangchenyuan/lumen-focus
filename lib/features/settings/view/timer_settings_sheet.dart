@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/settings.dart';
+import '../../../core/timer_limits.dart';
 import '../../../core/ui.dart';
 import '../../../data/models.dart';
 import '../../../data/providers.dart';
@@ -79,9 +80,7 @@ class _TimerSettingsSheetState extends ConsumerState<TimerSettingsSheet> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            context.l10n.message75e9afaa((preset.name).toString()),
-          ),
+          content: Text(context.l10n.message75e9afaa((preset.name).toString())),
           action: SnackBarAction(
             label: context.l10n.copy414c2063d5,
             onPressed: () async {
@@ -157,9 +156,9 @@ class _TimerSettingsSheetState extends ConsumerState<TimerSettingsSheet> {
         SettingsSlider(
           title: context.l10n.copy6cadcf1b63,
           value: settings.focusMinutes.toDouble(),
-          min: 1,
-          max: 180,
-          divisions: 179,
+          min: minTimerMinutes.toDouble(),
+          max: maxFocusMinutes.toDouble(),
+          divisions: maxFocusMinutes - minTimerMinutes,
           valueLabel: (value) =>
               context.l10n.messagea2451258((value.round()).toString()),
           onChanged: (value) =>
@@ -324,7 +323,11 @@ class FocusRhythm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: context.l10n.messageb9bceb5b((focusMinutes).toString(), (breakMinutes).toString(), (rounds).toString()),
+    label: context.l10n.messageb9bceb5b(
+      (focusMinutes).toString(),
+      (breakMinutes).toString(),
+      (rounds).toString(),
+    ),
     child: ExcludeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

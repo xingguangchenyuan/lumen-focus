@@ -371,6 +371,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copy049b837b6b => '此平台不支持';
 
   @override
+  String get permissionStatusUnknown => '状态未知';
+
+  @override
   String get copydc6b5060e8 => '已允许';
 
   @override
@@ -1061,6 +1064,80 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copy306e173f22 => '文字对比度不足时会自动加强遮罩。';
 
   @override
+  String get glassOpacityTitle => '不透明区块透明度';
+
+  @override
+  String get glassOpacityHint => '调整毛玻璃卡片的通透程度，100% 为默认外观。';
+
+  @override
+  String get updateCheckRow => '检查更新';
+
+  @override
+  String get updateCheckRowSubtitle => '查看是否有新版本';
+
+  @override
+  String get updateSheetTitle => '检查更新';
+
+  @override
+  String get updateSheetSubtitle => '更新会保留你的任务、记录与设置。';
+
+  @override
+  String get updateUpToDate => '已是最新版本。';
+
+  @override
+  String updateVersionLabel(String version) {
+    return '新版本 $version';
+  }
+
+  @override
+  String get updateDownload => '下载更新';
+
+  @override
+  String get updateLater => '稍后';
+
+  @override
+  String get updateSkipVersion => '忽略此版本';
+
+  @override
+  String get updateRetry => '重试';
+
+  @override
+  String get updateMandatoryHint => '此版本包含重要修复，建议尽快更新。';
+
+  @override
+  String get updateInstall => '立即安装';
+
+  @override
+  String get updateInstallHint => '安装时系统会再次确认，应用数据不会丢失。';
+
+  @override
+  String get updateOpenSettings => '去允许安装';
+
+  @override
+  String get updateErrorNotConfigured => '此版本未配置更新地址。';
+
+  @override
+  String get updateErrorTimeout => '连接超时，请检查网络后重试。';
+
+  @override
+  String get updateErrorNetwork => '网络连接失败，请稍后重试。';
+
+  @override
+  String get updateErrorChecksum => '安装包校验失败，已删除，请重新下载。';
+
+  @override
+  String get updateErrorTooLarge => '安装包大小异常，已中止下载。';
+
+  @override
+  String get updateErrorInstallPermission => '需要在系统设置中允许刻光安装应用。';
+
+  @override
+  String get updateErrorInstall => '未能打开系统安装器，请重试。';
+
+  @override
+  String get updateErrorGeneric => '检查更新失败，请稍后重试。';
+
+  @override
   String get copy70eee7c7cf => '跟随壁纸取色';
 
   @override
@@ -1526,7 +1603,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copy5d6b3bf559 => '沉浸模式';
 
   @override
-  String get copy71fc12ed9f => '计时已保留，请重试同步。';
+  String get copy71fc12ed9f => '计时仍保存在本机，系统提醒暂未同步。点“重试”再次同步；计时本身仍会继续。';
 
   @override
   String get copy95d83892f4 => '查看结算';

@@ -2,6 +2,8 @@ param(
     [ValidateSet('debug', 'test', 'release')][string]$Mode = 'release',
     [ValidateSet('apk', 'aab')][string]$Artifact = 'apk',
     [string]$SigningProperties = '',
+    # Extra compile-time constants, for example UPDATE_BASE_URL=https://example.com/lumen
+    [string[]]$DartDefines = @(),
     [string]$FlutterRoot = 'D:\dev\flutter',
     [string]$AndroidSdk = 'D:\Android\Sdk',
     [string]$JdkRoot = 'D:\dev\jdk21',
@@ -126,14 +128,24 @@ if ($proxy.ProxyEnable -eq 1 -and $proxy.ProxyServer -match '^[\w.\-]+:\d+$') {
 
 $flutterMode = if ($Mode -eq 'debug') { 'debug' } else { 'release' }
 $distribution = if ($Mode -eq 'test') { 'optimized-test' } elseif ($Mode -eq 'debug') { 'debug' } else { 'production' }
+# Compile-time constants such as UPDATE_BASE_URL must reach the build that ships,
+# so they are passed on the same command line as the mode.
+$defineArguments = @()
+foreach ($define in $DartDefines) {
+    if ([string]::IsNullOrWhiteSpace($define)) { continue }
+    if ($define -notmatch '^[A-Za-z_][A-Za-z0-9_]*=') {
+        throw ('Dart define must look like NAME=value: ' + $define)
+    }
+    $defineArguments += ('--dart-define=' + $define)
+}
 Push-Location $buildProject
 $locationPushed = $true
     & $flutter pub get
     if ($LASTEXITCODE -ne 0) { throw ('Flutter dependency resolution failed (exit code ' + $LASTEXITCODE + ').') }
     if ($Artifact -eq 'aab') {
-        & $flutter build appbundle --release --no-pub
+        & $flutter build appbundle --release --no-pub @defineArguments
     } else {
-        & $flutter build apk "--$flutterMode" --no-pub
+        & $flutter build apk "--$flutterMode" --no-pub @defineArguments
     }
     if ($LASTEXITCODE -ne 0) { throw ('Flutter ' + $Artifact + ' build failed (exit code ' + $LASTEXITCODE + ').') }
     $extension = if ($Artifact -eq 'aab') { 'aab' } else { 'apk' }

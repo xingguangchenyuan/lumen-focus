@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/reminders.dart';
+import '../core/ui.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../features/timer/providers/timer_provider.dart';
 import '../features/settings/providers/backup_service.dart';
+import '../features/settings/providers/update_provider.dart';
 import '../features/wallpaper/view/wallpaper_layer.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'router.dart';
@@ -62,6 +64,14 @@ class _LumenAppState extends ConsumerState<LumenApp>
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _connectReminders());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdates());
+  }
+
+  /// Silent, throttled update check. Never blocks startup and never surfaces
+  /// errors: the user can always check manually from About.
+  void _checkForUpdates() {
+    if (!mounted) return;
+    unawaited(ref.read(updateProvider.notifier).checkSilently());
   }
 
   Future<void> _connectReminders() async {
@@ -98,10 +108,9 @@ class _LumenAppState extends ConsumerState<LumenApp>
           // their old AsyncData can arrive after an import gate reopens.
           final fresh = await ref.read(repositoryProvider).readPlanState();
           if (!mounted || ref.read(backupMutationInProgressProvider)) return;
-          await ref.read(remindersProvider).syncPlans(
-            tasks: fresh.tasks,
-            schedules: fresh.schedules,
-          );
+          await ref
+              .read(remindersProvider)
+              .syncPlans(tasks: fresh.tasks, schedules: fresh.schedules);
         });
       } on Object catch (error) {
         debugPrint('Reminder synchronization: $error');
@@ -210,6 +219,7 @@ class _LumenAppState extends ConsumerState<LumenApp>
           mode: value.themeMode,
           locale: value.locale,
           onboarded: value.onboarded,
+          glassOpacity: value.glassOpacity,
         ),
       ),
     );
@@ -228,23 +238,26 @@ class _LumenAppState extends ConsumerState<LumenApp>
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       theme: lumenTheme(palette, isBreak, settings.mode),
-      builder: (context, child) => RecoveryGuard(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (!settings.onboarded)
-              Positioned.fill(
-                key: const ValueKey('welcome-wallpaper'),
-                child: ColoredBox(
-                  color: Theme.of(context).colorScheme.surface,
-                  child: const WallpaperLayer(isBreak: false),
+      builder: (context, child) => GlassSurfaceScope(
+        opacity: settings.glassOpacity,
+        child: RecoveryGuard(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (!settings.onboarded)
+                Positioned.fill(
+                  key: const ValueKey('welcome-wallpaper'),
+                  child: ColoredBox(
+                    color: Theme.of(context).colorScheme.surface,
+                    child: const WallpaperLayer(isBreak: false),
+                  ),
                 ),
+              BackdropGroup(
+                key: const ValueKey('router-layer'),
+                child: Material(type: MaterialType.transparency, child: child!),
               ),
-            BackdropGroup(
-              key: const ValueKey('router-layer'),
-              child: Material(type: MaterialType.transparency, child: child!),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../../core/timer_limits.dart';
+
 /// Portable transport around the repository's versioned database snapshot.
 /// No file paths from an imported document are used until validation succeeds.
 class BackupBundle {
@@ -207,13 +209,14 @@ class BackupCodec {
       }
     }
 
-    number('focusMinutes', 1, 180, integer: true);
+    number('focusMinutes', minTimerMinutes, maxFocusMinutes, integer: true);
     number('shortBreakMinutes', 1, 60, integer: true);
     number('longBreakMinutes', 1, 120, integer: true);
     number('longBreakEvery', 1, 12, integer: true);
     number('noiseVolume', 0, 1);
     number('wallpaperBlur', 0, 20);
     number('wallpaperShade', 0, .6);
+    number('glassOpacity', .2, 1);
     number('themeColor', 0, 0xffffffff, integer: true);
     for (final key in [
       'autoStartBreak',

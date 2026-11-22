@@ -806,6 +806,12 @@ abstract class AppLocalizations {
   /// **'Unavailable here'**
   String get copy049b837b6b;
 
+  /// No description provided for @permissionStatusUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Status unknown'**
+  String get permissionStatusUnknown;
+
   /// No description provided for @copydc6b5060e8.
   ///
   /// In en, this message translates to:
@@ -2186,6 +2192,150 @@ abstract class AppLocalizations {
   /// **'The overlay adjusts automatically to keep text readable.'**
   String get copy306e173f22;
 
+  /// No description provided for @glassOpacityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Panel transparency'**
+  String get glassOpacityTitle;
+
+  /// No description provided for @glassOpacityHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust how solid the frosted panels look. 100% is the default.'**
+  String get glassOpacityHint;
+
+  /// No description provided for @updateCheckRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get updateCheckRow;
+
+  /// No description provided for @updateCheckRowSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'See whether a newer version is available'**
+  String get updateCheckRowSubtitle;
+
+  /// No description provided for @updateSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get updateSheetTitle;
+
+  /// No description provided for @updateSheetSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating keeps your tasks, records and settings.'**
+  String get updateSheetSubtitle;
+
+  /// No description provided for @updateUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'You are on the latest version.'**
+  String get updateUpToDate;
+
+  /// No description provided for @updateVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} is available'**
+  String updateVersionLabel(String version);
+
+  /// No description provided for @updateDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download update'**
+  String get updateDownload;
+
+  /// No description provided for @updateLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get updateLater;
+
+  /// No description provided for @updateSkipVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this version'**
+  String get updateSkipVersion;
+
+  /// No description provided for @updateRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get updateRetry;
+
+  /// No description provided for @updateMandatoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This version contains important fixes. Please update soon.'**
+  String get updateMandatoryHint;
+
+  /// No description provided for @updateInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install now'**
+  String get updateInstall;
+
+  /// No description provided for @updateInstallHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Android will ask for confirmation. Your data is kept.'**
+  String get updateInstallHint;
+
+  /// No description provided for @updateOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow installs'**
+  String get updateOpenSettings;
+
+  /// No description provided for @updateErrorNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'This build has no update channel configured.'**
+  String get updateErrorNotConfigured;
+
+  /// No description provided for @updateErrorTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection timed out. Check your network and retry.'**
+  String get updateErrorTimeout;
+
+  /// No description provided for @updateErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the update server. Try again later.'**
+  String get updateErrorNetwork;
+
+  /// No description provided for @updateErrorChecksum.
+  ///
+  /// In en, this message translates to:
+  /// **'The package failed verification and was deleted. Download it again.'**
+  String get updateErrorChecksum;
+
+  /// No description provided for @updateErrorTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The package size looks wrong, so the download stopped.'**
+  String get updateErrorTooLarge;
+
+  /// No description provided for @updateErrorInstallPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Lumen Focus to install apps in system settings.'**
+  String get updateErrorInstallPermission;
+
+  /// No description provided for @updateErrorInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the system installer. Try again.'**
+  String get updateErrorInstall;
+
+  /// No description provided for @updateErrorGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check for updates. Try again later.'**
+  String get updateErrorGeneric;
+
   /// No description provided for @copy70eee7c7cf.
   ///
   /// In en, this message translates to:
@@ -2975,7 +3125,7 @@ abstract class AppLocalizations {
   /// No description provided for @copy71fc12ed9f.
   ///
   /// In en, this message translates to:
-  /// **'Your timer is kept. Retry syncing.'**
+  /// **'Your timer is still saved on this device, but the system reminder did not sync. Tap Retry to try again; the timer itself continues.'**
   String get copy71fc12ed9f;
 
   /// No description provided for @copy95d83892f4.

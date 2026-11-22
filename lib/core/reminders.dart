@@ -71,6 +71,7 @@ class ReminderIntent {
 /// ID merely because a legacy caller reconciles with endAt: null.
 const legacyTimerNotificationId = 0x4c554d01;
 const timerReminderLedgerKey = 'lumen.reminders.timer_ledger.v2';
+const androidNotificationIconResource = 'ic_stat_lumen';
 const _firstSessionNotificationId = 0x4c580000;
 const _firstPlanNotificationId = 0x4c400000;
 const _planNotificationIdLimit = 0x4c550000;
@@ -183,7 +184,7 @@ class _PluginTimerNotificationPlatform implements TimerNotificationPlatform {
     }
     await plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('ic_launcher'),
+        android: AndroidInitializationSettings(androidNotificationIconResource),
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
@@ -410,6 +411,9 @@ class ReminderService {
 
   bool get notificationsAvailable => _permissions.notifications ?? false;
   bool get _isSupportedPlatform => _platform.supported;
+  bool get notificationsSupported => _isSupportedPlatform;
+  bool get exactAlarmsSupported =>
+      _isSupportedPlatform && defaultTargetPlatform == TargetPlatform.android;
   Stream<ReminderIntent> get intents => _intentController.stream;
   ReminderIntent? get launchIntent => _launchIntent;
 
@@ -480,24 +484,51 @@ class ReminderService {
     return _permissions;
   }
 
-  Future<ReminderPermissions> permissions() => refreshPermissions();
+  /// Read current OS permissions without initializing notification scheduling.
+  /// Permission inspection and the route to system settings must remain usable
+  /// even when a stale notification record or default icon blocks scheduling.
+  Future<ReminderPermissions> permissions() async {
+    late ReminderPermissions result;
+    await _serialize(() async {
+      _setPermissions(await _platform.permissions());
+      result = _permissions;
+      if (_initialized) {
+        try {
+          await _resyncKnownRecords(permissionsFresh: true);
+        } on Object catch (error) {
+          _reportFailure('permission-resync', error);
+        }
+        try {
+          await _syncForeground();
+        } on Object catch (error) {
+          _reportFailure('permission-foreground-refresh', error);
+        }
+      }
+    });
+    return result;
+  }
 
   Future<ReminderPermissions> requestPermissions() async {
-    await initialize();
     await _platform.requestPermissions();
-    return refreshPermissions();
+    try {
+      return await refreshPermissions();
+    } on Object {
+      // Permission may have been granted even if a separate schedule retry
+      // failed. Return the actual OS permission state to the settings UI.
+      return permissions();
+    }
   }
 
   Future<ReminderPermissions> requestExactAlarms() async {
-    await initialize();
     await _platform.requestExactAlarms();
-    return refreshPermissions();
+    try {
+      return await refreshPermissions();
+    } on Object {
+      return permissions();
+    }
   }
 
-  Future<void> openSettings() async {
-    await initialize();
-    await _platform.openSettings();
-  }
+  Future<void> openSettings() => _platform.openSettings();
 
   void _setPermissions(ReminderPermissions next) {
     if (next.notifications != _permissions.notifications ||

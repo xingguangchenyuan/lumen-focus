@@ -54,6 +54,7 @@ class FakeTimerPlatform implements TimerNotificationPlatform {
   int failScheduling = 0;
   int failCancellation = 0;
   int failPermissions = 0;
+  int settingsOpened = 0;
   final Set<int> cancellationFailures = {};
   VoidCallback? onPermissionRead;
   bool scheduleAccepted = true;
@@ -92,7 +93,9 @@ class FakeTimerPlatform implements TimerNotificationPlatform {
   @override
   Future<ReminderPermissions> requestExactAlarms() => permissions();
   @override
-  Future<void> openSettings() async {}
+  Future<void> openSettings() async {
+    settingsOpened++;
+  }
 
   @override
   Future<bool> scheduleTimer(TimerNotificationRequest request) async {
@@ -451,6 +454,32 @@ void main() {
       expect(h.platform.scheduled.containsKey(oldId), isTrue);
     },
   );
+
+  test('permission reads and system settings remain available when notification initialization fails', () async {
+    final h = ReminderHarness();
+    addTearDown(h.dispose);
+    h.platform.failInitialization = 1;
+
+    final permissions = await h.service.permissions();
+    expect(permissions.notifications, isTrue);
+    expect(permissions.exactAlarms, isFalse);
+    expect(h.platform.initializationAttempts, 0);
+
+    await h.service.openSettings();
+    expect(h.platform.settingsOpened, 1);
+    expect(h.platform.initializationAttempts, 0);
+  });
+
+  test('permission request returns OS state if reminder initialization fails', () async {
+    final h = ReminderHarness();
+    addTearDown(h.dispose);
+    h.platform.failInitialization = 1;
+
+    final permissions = await h.service.requestPermissions();
+    expect(permissions.notifications, isTrue);
+    expect(h.platform.initializationAttempts, 1);
+    expect(h.platform.permissionReads, greaterThan(0));
+  });
 
   test('same endAt is resynchronized after exact permission flips', () async {
     final h = ReminderHarness();

@@ -1,3 +1,4 @@
+import '../../../core/timer_limits.dart';
 import '../../../data/models.dart';
 
 /// The clock is a projection of [endAt], never a decrementing counter.
@@ -14,6 +15,13 @@ enum TimerTransition {
   abandon,
   reset,
 }
+
+/// Minute ceiling for [phase]. Focus is intentionally much longer than breaks.
+int maxMinutesForPhase(TimerPhase phase) => switch (phase) {
+  TimerPhase.focus => maxFocusMinutes,
+  TimerPhase.shortBreak => maxShortBreakMinutes,
+  TimerPhase.longBreak => maxLongBreakMinutes,
+};
 
 class TimerConfiguration {
   const TimerConfiguration({
@@ -35,10 +43,18 @@ class TimerConfiguration {
   final bool strictMode;
 
   int minutesFor(TimerPhase phase) => switch (phase) {
-    TimerPhase.focus => focusMinutes,
-    TimerPhase.shortBreak => shortBreakMinutes,
-    TimerPhase.longBreak => longBreakMinutes,
-  }.clamp(1, 180);
+    TimerPhase.focus => focusMinutes.clamp(minTimerMinutes, maxFocusMinutes),
+    TimerPhase.shortBreak => shortBreakMinutes.clamp(
+      minTimerMinutes,
+      maxShortBreakMinutes,
+    ),
+    TimerPhase.longBreak => longBreakMinutes.clamp(
+      minTimerMinutes,
+      maxLongBreakMinutes,
+    ),
+  };
+
+  int maxMinutesFor(TimerPhase phase) => maxMinutesForPhase(phase);
 
   TimerPhase breakAfter(int completedRounds) =>
       completedRounds > 0 && completedRounds % longBreakEvery.clamp(1, 12) == 0
@@ -135,8 +151,14 @@ class TimerCompletion {
       phase: TimerPhase.values.byName(json['phase'] as String),
       startedAt: DateTime.parse(json['startedAt'] as String),
       endedAt: DateTime.parse(json['endedAt'] as String),
-      plannedSeconds: (json['plannedSeconds'] as num).toInt().clamp(1, 10800),
-      actualSeconds: (json['actualSeconds'] as num).toInt().clamp(0, 10800),
+      plannedSeconds: (json['plannedSeconds'] as num).toInt().clamp(
+        1,
+        maxTimerSeconds,
+      ),
+      actualSeconds: (json['actualSeconds'] as num).toInt().clamp(
+        0,
+        maxTimerSeconds,
+      ),
       taskId: json['taskId'] as String?,
       taskTitle: json['taskTitle'] as String?,
       projectId: json['projectId'] as String?,
@@ -377,11 +399,14 @@ class TimerState {
     final result = TimerState(
       status: TimerStatus.values.byName(json['status'] as String),
       phase: TimerPhase.values.byName(json['phase'] as String),
-      plannedSeconds: (json['plannedSeconds'] as num).toInt().clamp(60, 10800),
+      plannedSeconds: (json['plannedSeconds'] as num).toInt().clamp(
+        60,
+        maxTimerSeconds,
+      ),
       pausedRemaining: Duration(
         microseconds: (json['pausedMicros'] as num).toInt().clamp(
           0,
-          10800000000,
+          maxTimerSeconds * 1000000,
         ),
       ),
       endAt: DateTime.tryParse(json['endAt'] as String? ?? ''),

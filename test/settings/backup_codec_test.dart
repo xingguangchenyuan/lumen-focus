@@ -132,8 +132,9 @@ void main() {
     () {
       for (final settings in [
         {'focusMinutes': 0},
-        {'focusMinutes': 181},
+        {'focusMinutes': 12 * 60 + 1},
         {'focusMinutes': 25.5},
+        {'glassOpacity': 1.5},
         {'longBreakEvery': 13},
         {'noiseVolume': 1.1},
         {'showSeconds': 'true'},

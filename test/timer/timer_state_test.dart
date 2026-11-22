@@ -80,8 +80,18 @@ void main() {
       shortBreakMinutes: 0,
       longBreakEvery: 4,
     );
-    expect(configuration.minutesFor(TimerPhase.focus), 180);
+    expect(configuration.minutesFor(TimerPhase.focus), 12 * 60);
     expect(configuration.minutesFor(TimerPhase.shortBreak), 1);
+    expect(
+      const TimerConfiguration(shortBreakMinutes: 999)
+          .minutesFor(TimerPhase.shortBreak),
+      60,
+    );
+    expect(
+      const TimerConfiguration(longBreakMinutes: 999)
+          .minutesFor(TimerPhase.longBreak),
+      120,
+    );
     expect(configuration.breakAfter(0), TimerPhase.shortBreak);
     expect(configuration.breakAfter(3), TimerPhase.shortBreak);
     expect(configuration.breakAfter(4), TimerPhase.longBreak);

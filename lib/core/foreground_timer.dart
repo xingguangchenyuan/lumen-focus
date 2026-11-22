@@ -9,6 +9,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:lumen_timer_guard/lumen_timer_guard.dart';
 
 import 'android_timer_display.dart';
+import 'timer_limits.dart';
 
 const foregroundTimerSnapshotKey = 'lumen.foreground.snapshot.v2';
 const foregroundTimerActionKey = 'lumen.foreground.action.v2';
@@ -427,7 +428,11 @@ class _CountdownHandler extends TaskHandler {
   Future<void> _onDisplayControl(Map<Object?, Object?> data) async {
     final action = ForegroundTimerAction.decode(data);
     if (action != null && _engine.accepts(action)) {
-      await _dispatch(action, openApp: data['openApp'] == true, fromOverlay: true);
+      await _dispatch(
+        action,
+        openApp: data['openApp'] == true,
+        fromOverlay: true,
+      );
     }
   }
 
@@ -491,7 +496,9 @@ String _text(Map<String, dynamic> value, DateTime now) {
   final ms = value['paused'] == true
       ? (value['remainingMs'] as int? ?? 0)
       : ((deadline ?? now.millisecondsSinceEpoch) - now.millisecondsSinceEpoch);
-  final seconds = (ms.clamp(0, 10800000) + 999) ~/ 1000;
+  // A single focus session can run for twelve hours, so the countdown text must
+  // not saturate at an older three-hour ceiling.
+  final seconds = (ms.clamp(0, maxTimerSeconds * 1000) + 999) ~/ 1000;
   final clock =
       '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
   return '$clock ${value['chinese'] == true ? '剩余 · 点击返回计时' : 'remaining · Tap to return'}';

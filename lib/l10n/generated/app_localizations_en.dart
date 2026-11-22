@@ -395,6 +395,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copy049b837b6b => 'Unavailable here';
 
   @override
+  String get permissionStatusUnknown => 'Status unknown';
+
+  @override
   String get copydc6b5060e8 => 'Allowed';
 
   @override
@@ -1106,6 +1109,93 @@ class AppLocalizationsEn extends AppLocalizations {
       'The overlay adjusts automatically to keep text readable.';
 
   @override
+  String get glassOpacityTitle => 'Panel transparency';
+
+  @override
+  String get glassOpacityHint =>
+      'Adjust how solid the frosted panels look. 100% is the default.';
+
+  @override
+  String get updateCheckRow => 'Check for updates';
+
+  @override
+  String get updateCheckRowSubtitle =>
+      'See whether a newer version is available';
+
+  @override
+  String get updateSheetTitle => 'Check for updates';
+
+  @override
+  String get updateSheetSubtitle =>
+      'Updating keeps your tasks, records and settings.';
+
+  @override
+  String get updateUpToDate => 'You are on the latest version.';
+
+  @override
+  String updateVersionLabel(String version) {
+    return 'Version $version is available';
+  }
+
+  @override
+  String get updateDownload => 'Download update';
+
+  @override
+  String get updateLater => 'Later';
+
+  @override
+  String get updateSkipVersion => 'Skip this version';
+
+  @override
+  String get updateRetry => 'Retry';
+
+  @override
+  String get updateMandatoryHint =>
+      'This version contains important fixes. Please update soon.';
+
+  @override
+  String get updateInstall => 'Install now';
+
+  @override
+  String get updateInstallHint =>
+      'Android will ask for confirmation. Your data is kept.';
+
+  @override
+  String get updateOpenSettings => 'Allow installs';
+
+  @override
+  String get updateErrorNotConfigured =>
+      'This build has no update channel configured.';
+
+  @override
+  String get updateErrorTimeout =>
+      'The connection timed out. Check your network and retry.';
+
+  @override
+  String get updateErrorNetwork =>
+      'Could not reach the update server. Try again later.';
+
+  @override
+  String get updateErrorChecksum =>
+      'The package failed verification and was deleted. Download it again.';
+
+  @override
+  String get updateErrorTooLarge =>
+      'The package size looks wrong, so the download stopped.';
+
+  @override
+  String get updateErrorInstallPermission =>
+      'Allow Lumen Focus to install apps in system settings.';
+
+  @override
+  String get updateErrorInstall =>
+      'Could not open the system installer. Try again.';
+
+  @override
+  String get updateErrorGeneric =>
+      'Could not check for updates. Try again later.';
+
+  @override
   String get copy70eee7c7cf => 'Match wallpaper colors';
 
   @override
@@ -1575,7 +1665,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copy5d6b3bf559 => 'Immersion';
 
   @override
-  String get copy71fc12ed9f => 'Your timer is kept. Retry syncing.';
+  String get copy71fc12ed9f =>
+      'Your timer is still saved on this device, but the system reminder did not sync. Tap Retry to try again; the timer itself continues.';
 
   @override
   String get copy95d83892f4 => 'Review session';

@@ -318,12 +318,12 @@ class TimerController extends Notifier<TimerState> {
       final saved = _journal.read();
       initial = saved == null
           ? TimerState(
-              plannedSeconds: _configuration.focusMinutes.clamp(1, 180) * 60,
+              plannedSeconds: _configuration.minutesFor(TimerPhase.focus) * 60,
             )
           : TimerState.fromJson(jsonDecode(saved) as Map<String, dynamic>);
     } catch (_) {
       initial = TimerState(
-        plannedSeconds: _configuration.focusMinutes.clamp(1, 180) * 60,
+        plannedSeconds: _configuration.minutesFor(TimerPhase.focus) * 60,
       );
     }
     // A microtask runs only after Riverpod has installed the initial state.
@@ -423,9 +423,10 @@ class TimerController extends Notifier<TimerState> {
       }
       _lastEffectError = null;
     } catch (error) {
-      // The durable timer and completion outbox are authoritative. A failed
-      // permissions/notification IPC must not prevent DB flush or auto-break.
-      // Leave the success key unchanged so later reconciliation can retry.
+      // Keep the durable countdown authoritative, but clear the success cache:
+      // an explicit reconcile must retry even if a forced sync failed for the
+      // same state key after an earlier success.
+      _lastEffectKey = null;
       _lastEffectError = error.toString();
       if (!_disposed) state = state.copyWith(error: _lastEffectError);
       if (strict) rethrow;
@@ -643,14 +644,18 @@ class TimerController extends Notifier<TimerState> {
 
   Future<bool> setPhase(TimerPhase phase) => _run(() async {
     if (state.status != TimerStatus.idle) return false;
+    if (state.phase == phase) return true;
     await _commit(_idleFor(phase));
-    await _syncEffects();
+    // Local timer state is now durable and visible. Reminder reconciliation is
+    // independent of choosing the next phase and must not delay the interaction.
+    unawaited(_syncEffects());
     return true;
   });
 
   Future<bool> adjustMinutes(int minutes) => _run(() async {
     if (state.status != TimerStatus.idle) return false;
-    final seconds = minutes.clamp(1, 180) * 60;
+    final seconds =
+        minutes.clamp(1, _configuration.maxMinutesFor(state.phase)) * 60;
     await _commit(
       state.copyWith(
         plannedSeconds: seconds,
@@ -669,7 +674,10 @@ class TimerController extends Notifier<TimerState> {
       await _finish();
     } else {
       _armDeadline(state);
-      await _syncEffects();
+      // Platform notification/foreground-service IPC must not hold the command
+      // queue. In particular, the idle phase selector should respond while a
+      // slow startup permission query or plugin initialization is pending.
+      unawaited(_syncEffects());
     }
     return true;
   });
@@ -911,7 +919,7 @@ class TimerController extends Notifier<TimerState> {
   }
 
   TimerState _emptyForDataChange() {
-    final seconds = _configuration.focusMinutes.clamp(1, 180) * 60;
+    final seconds = _configuration.minutesFor(TimerPhase.focus) * 60;
     return TimerState(
       plannedSeconds: seconds,
       pausedRemaining: Duration(seconds: seconds),

@@ -1,3 +1,4 @@
+import '../core/timer_limits.dart';
 import 'models.dart';
 
 /// Versioned, portable data exchanged at the repository boundary.
@@ -118,8 +119,8 @@ class FocusSnapshot {
     for (final preset in presets) {
       if (preset.name.trim().isEmpty ||
           preset.name.length > 1000 ||
-          preset.focusMinutes < 1 ||
-          preset.focusMinutes > 180 ||
+          preset.focusMinutes < minTimerMinutes ||
+          preset.focusMinutes > maxFocusMinutes ||
           preset.shortBreakMinutes < 1 ||
           preset.shortBreakMinutes > 60 ||
           preset.longBreakMinutes < 1 ||

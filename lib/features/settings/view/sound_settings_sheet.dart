@@ -19,6 +19,8 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
     with WidgetsBindingObserver {
   bool? _notifications;
   bool? _exactAlarms;
+  bool _notificationsSupported = false;
+  bool _exactAlarmsSupported = false;
   bool _checking = true;
   bool _requesting = false;
   String? _error;
@@ -28,6 +30,9 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final reminders = ref.read(remindersProvider);
+    _notificationsSupported = reminders.notificationsSupported;
+    _exactAlarmsSupported = reminders.exactAlarmsSupported;
     _refreshPermissions();
   }
 
@@ -55,6 +60,8 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
     } catch (_) {
       if (!mounted) return;
       setState(() {
+        _notifications = null;
+        _exactAlarms = null;
         _checking = false;
         _permissionError = context.l10n.copyafb24be9de;
       });
@@ -102,7 +109,12 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
     }
   }
 
-  Widget _permissionRow(BuildContext context, String title, bool? status) =>
+  Widget _permissionRow(
+    BuildContext context,
+    String title,
+    bool? status, {
+    required bool supported,
+  }) =>
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
@@ -123,8 +135,10 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
               child: Text(
                 _checking
                     ? context.l10n.copy101fad399c
-                    : status == null
+                    : !supported
                     ? context.l10n.copy049b837b6b
+                    : status == null
+                    ? context.l10n.permissionStatusUnknown
                     : status
                     ? context.l10n.copydc6b5060e8
                     : context.l10n.copyd65f371dd2,
@@ -225,19 +239,29 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
           onChanged: (value) => _update((s) => s.copyWith(tickSound: value)),
         ),
         SettingsGroupLabel(context.l10n.copy91992f037f),
-        _permissionRow(context, context.l10n.copye0d1fbb42c, _notifications),
-        _permissionRow(context, context.l10n.copyf4d4b5f5a7, _exactAlarms),
+        _permissionRow(
+          context,
+          context.l10n.copye0d1fbb42c,
+          _notifications,
+          supported: _notificationsSupported,
+        ),
+        _permissionRow(
+          context,
+          context.l10n.copyf4d4b5f5a7,
+          _exactAlarms,
+          supported: _exactAlarmsSupported,
+        ),
         SettingsMessage(context.l10n.copy8d8f4e36ab),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            if (!_checking && _notifications == false)
+            if (!_checking && _notificationsSupported && _notifications == false)
               FilledButton.tonal(
                 onPressed: _requesting ? null : () => _request(),
                 child: Text(context.l10n.copy9016edf1e5),
               ),
-            if (!_checking && _exactAlarms == false)
+            if (!_checking && _exactAlarmsSupported && _exactAlarms == false)
               OutlinedButton(
                 onPressed: _requesting ? null : () => _request(exact: true),
                 child: Text(context.l10n.copy6a0e19b7e1),

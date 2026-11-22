@@ -6,11 +6,13 @@ import '../../../app/settings.dart';
 import '../../../core/ui.dart';
 import '../../goals/view/goals_sheet.dart';
 import '../../wallpaper/view/wallpaper_sheet.dart';
+import '../providers/update_provider.dart';
 import '../widgets/settings_controls.dart';
 import 'data_backup_sheet.dart';
 import 'display_settings_sheet.dart';
 import 'sound_settings_sheet.dart';
 import 'timer_settings_sheet.dart';
+import 'update_sheet.dart';
 
 /// The fourth navigation destination. The app shell owns the wallpaper layer.
 class SettingsPage extends ConsumerWidget {
@@ -37,7 +39,10 @@ class SettingsPage extends ConsumerWidget {
           _SettingsRow(
             icon: Icons.timer_outlined,
             title: context.l10n.copy0ad5b990e9,
-            subtitle: context.l10n.message6dbf3c6e((settings.focusMinutes).toString(), (settings.shortBreakMinutes).toString()),
+            subtitle: context.l10n.message6dbf3c6e(
+              (settings.focusMinutes).toString(),
+              (settings.shortBreakMinutes).toString(),
+            ),
             onTap: () => _sheet(context, const TimerSettingsSheet()),
           ),
           const _SettingsDivider(),
@@ -291,11 +296,11 @@ class _SettingsRow extends StatelessWidget {
   );
 }
 
-class AboutSettingsSheet extends StatelessWidget {
+class AboutSettingsSheet extends ConsumerWidget {
   const AboutSettingsSheet({super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsSheetLayout(
+  Widget build(BuildContext context, WidgetRef ref) => SettingsSheetLayout(
     title: context.l10n.copyc22e87cd80,
     children: [
       Center(
@@ -334,13 +339,31 @@ class AboutSettingsSheet extends StatelessWidget {
         style: TextStyle(color: context.fg, height: 1.7, fontSize: 14),
       ),
       const SizedBox(height: 24),
-      OutlinedButton.icon(
-        onPressed: () => showGlassSheet<void>(
-          context,
-          builder: (_) => const _LicensesSheet(),
-        ),
-        icon: const Icon(Icons.code_rounded, size: 18),
-        label: Text(context.l10n.copy62476e0304),
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          OutlinedButton.icon(
+            onPressed: () {
+              ref.read(updateProvider.notifier).checkNow();
+              showGlassSheet<void>(
+                context,
+                builder: (_) => const UpdateSheet(),
+              );
+            },
+            icon: const Icon(Icons.system_update_alt_rounded, size: 18),
+            label: Text(context.l10n.updateCheckRow),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => showGlassSheet<void>(
+              context,
+              builder: (_) => const _LicensesSheet(),
+            ),
+            icon: const Icon(Icons.code_rounded, size: 18),
+            label: Text(context.l10n.copy62476e0304),
+          ),
+        ],
       ),
     ],
   );
@@ -353,50 +376,135 @@ class _LicensesSheet extends StatefulWidget {
   State<_LicensesSheet> createState() => _LicensesSheetState();
 }
 
+/// A license entry merged by identical legal text. The registry emits one entry
+/// per package, so a shared license (for example Flutter's own) would otherwise
+/// appear once for every dependency that carries it.
+class MergedLicense {
+  const MergedLicense({required this.packages, required this.text});
+  final List<String> packages;
+  final String text;
+}
+
+/// Collapses the license registry into one row per distinct legal text.
+List<MergedLicense> mergeLicenseEntries(Iterable<LicenseEntry> entries) {
+  final merged = <String, MergedLicense>{};
+  for (final entry in entries) {
+    final text = entry.paragraphs
+        .map((paragraph) => paragraph.text)
+        .join('\n\n')
+        .trim();
+    if (text.isEmpty) continue;
+    final names = entry.packages.where((name) => name.trim().isNotEmpty);
+    final existing = merged[text];
+    merged[text] = existing == null
+        ? MergedLicense(packages: names.toSet().toList()..sort(), text: text)
+        : MergedLicense(
+            packages: {...existing.packages, ...names}.toList()..sort(),
+            text: existing.text,
+          );
+  }
+  return merged.values.toList()
+    ..sort((a, b) => a.packages.first.compareTo(b.packages.first));
+}
+
 class _LicensesSheetState extends State<_LicensesSheet> {
-  late final Future<List<LicenseEntry>> _licenses = LicenseRegistry.licenses
-      .toList();
+  late final Future<List<MergedLicense>> _licenses = _load();
+
+  static Future<List<MergedLicense>> _load() async =>
+      mergeLicenseEntries(await LicenseRegistry.licenses.toList());
 
   @override
-  Widget build(BuildContext context) => SettingsSheetLayout(
-    title: context.l10n.copy62476e0304,
-    children: [
-      FutureBuilder<List<LicenseEntry>>(
-        future: _licenses,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return SettingsMessage(context.l10n.copy9f8736ce7b, error: true);
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          return Column(
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .88,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final entry in snapshot.data!)
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: Text(
-                    entry.packages.join(', '),
-                    style: TextStyle(color: context.fg, fontSize: 14),
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 8),
+                child: Row(
                   children: [
-                    SelectableText(
-                      entry.paragraphs
-                          .map((paragraph) => paragraph.text)
-                          .join('\n\n'),
-                      style: TextStyle(
-                        color: context.muted,
-                        fontSize: 12,
-                        height: 1.6,
+                    Expanded(
+                      child: Text(
+                        context.l10n.copy62476e0304,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              color: context.fg,
+                              fontWeight: FontWeight.w600,
+                            ),
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    IconButton(
+                      tooltip: context.l10n.copyfbd8cee012,
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: Icon(Icons.close_rounded, color: context.muted),
+                    ),
                   ],
                 ),
+              ),
+              Expanded(
+                child: FutureBuilder<List<MergedLicense>>(
+                  future: _licenses,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: SettingsMessage(
+                          context.l10n.copy9f8736ce7b,
+                          error: true,
+                        ),
+                      );
+                    }
+                    final entries = snapshot.data;
+                    if (entries == null) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    // Lazy list: only visible rows build, so a long license
+                    // registry no longer janks the scroll.
+                    return ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                      itemCount: entries.length,
+                      itemBuilder: (context, index) {
+                        final entry = entries[index];
+                        return ExpansionTile(
+                          key: PageStorageKey<String>(
+                            'license-${entry.packages.first}',
+                          ),
+                          tilePadding: EdgeInsets.zero,
+                          title: Text(
+                            entry.packages.join(', '),
+                            style: TextStyle(color: context.fg, fontSize: 14),
+                          ),
+                          children: [
+                            SelectableText(
+                              entry.text,
+                              style: TextStyle(
+                                color: context.muted,
+                                fontSize: 12,
+                                height: 1.6,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
             ],
-          );
-        },
+          ),
+        ),
       ),
-    ],
-  );
+    );
+  }
 }
