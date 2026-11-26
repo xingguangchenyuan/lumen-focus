@@ -153,6 +153,67 @@ class FocusTask {
   );
 }
 
+class RecurrenceException {
+  const RecurrenceException({
+    required this.seriesId,
+    required this.occurrenceKey,
+    this.template,
+  });
+
+  final String seriesId;
+  final String occurrenceKey;
+  final FocusTask? template;
+
+  Map<String, dynamic> toJson() => {
+    'seriesId': seriesId,
+    'occurrenceKey': occurrenceKey,
+    if (template != null) 'template': _recurrenceTemplateMap(template!),
+  };
+
+  factory RecurrenceException.fromJson(Map<String, dynamic> json) {
+    final template = json['template'];
+    return RecurrenceException(
+      seriesId: json['seriesId'] as String,
+      occurrenceKey: json['occurrenceKey'] as String,
+      template: template == null
+          ? null
+          : FocusTask.fromJson(template as Map<String, dynamic>),
+    );
+  }
+}
+
+class RecurringSeries {
+  const RecurringSeries({
+    required this.seriesId,
+    required this.template,
+    required this.enabled,
+    this.excludedDates = const <String>[],
+  });
+
+  final String seriesId;
+  final FocusTask template;
+  final bool enabled;
+  final List<String> excludedDates;
+
+  Map<String, dynamic> toJson() => {
+    'seriesId': seriesId,
+    'template': _recurrenceTemplateMap(template),
+    'enabled': enabled,
+    'excludedDates': excludedDates,
+  };
+
+  factory RecurringSeries.fromJson(Map<String, dynamic> json) =>
+      RecurringSeries(
+        seriesId: json['seriesId'] as String,
+        template: FocusTask.fromJson(json['template'] as Map<String, dynamic>),
+        enabled: json['enabled'] as bool? ?? true,
+        excludedDates: [
+          for (final date in (json['excludedDates'] as List? ?? const []))
+            date as String,
+        ],
+      );
+}
+
 class FocusProject {
   const FocusProject({
     required this.id,
@@ -457,6 +518,25 @@ class TimerPreset {
     longBreakEvery: json['longBreakEvery'] as int,
   );
 }
+
+Map<String, dynamic> _recurrenceTemplateMap(FocusTask template) => {
+  ...template.toJson(),
+  'dueAt': _civilDateTime(template.dueAt),
+  'reminderAt': _civilDateTime(template.reminderAt),
+};
+
+String? _civilDateTime(DateTime? value) => value == null
+    ? null
+    : DateTime(
+        value.year,
+        value.month,
+        value.day,
+        value.hour,
+        value.minute,
+        value.second,
+        value.millisecond,
+        value.microsecond,
+      ).toIso8601String();
 
 String? _date(DateTime? date) => date?.toUtc().toIso8601String();
 DateTime? _parseDate(Object? value) =>

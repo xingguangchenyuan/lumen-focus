@@ -11,6 +11,8 @@ FocusSession entry({
   TimerPhase phase = TimerPhase.focus,
   bool completed = true,
   String? project,
+  String? taskId,
+  String? taskTitle,
 }) => FocusSession(
   id: id,
   phase: phase,
@@ -20,6 +22,8 @@ FocusSession entry({
   actualSeconds: seconds,
   completed: completed,
   projectId: project,
+  taskId: taskId,
+  taskTitle: taskTitle,
 );
 
 void main() {
@@ -133,6 +137,89 @@ void main() {
         expect(shares.fold<int>(0, (sum, share) => sum + share.seconds), 2100);
       },
     );
+    test('task shares preserve IDs, deleted titles, unassigned time and range splits', () {
+      final stats = FocusStatistics([
+        entry(
+          id: 'same-name-a',
+          start: DateTime(2026, 11, 19, 23, 50),
+          seconds: 1200,
+          project: 'work',
+          taskId: 'task-a',
+          taskTitle: 'Draft',
+        ),
+        entry(
+          id: 'same-name-b',
+          start: DateTime(2026, 11, 19, 23, 55),
+          seconds: 600,
+          project: 'work',
+          taskId: 'task-b',
+          taskTitle: 'Draft',
+        ),
+        entry(
+          id: 'deleted-task',
+          start: DateTime(2026, 11, 19, 9),
+          seconds: 300,
+          project: 'work',
+          taskId: 'deleted-id',
+          taskTitle: 'Old task title',
+          completed: false,
+        ),
+        entry(
+          id: 'unassigned',
+          start: DateTime(2026, 11, 19, 10),
+          seconds: 120,
+          project: 'work',
+        ),
+        entry(
+          id: 'other-group',
+          start: DateTime(2026, 11, 19, 11),
+          seconds: 90,
+          taskId: 'other-task',
+          taskTitle: 'Outside group',
+        ),
+      ]);
+      final firstDay = periodRange(StatsPeriod.day, DateTime(2026, 11, 19));
+      final shares = stats.taskShares(projectId: 'work', range: firstDay);
+      final projectSeconds = stats
+          .projectShares(range: firstDay)
+          .singleWhere((share) => share.projectId == 'work')
+          .seconds;
+
+      expect(shares, hasLength(4));
+      expect(shares.map((share) => share.taskId).toSet(), {
+        'task-a',
+        'task-b',
+        'deleted-id',
+        null,
+      });
+      expect(shares.where((share) => share.title == 'Draft'), hasLength(2));
+      expect(
+        shares.singleWhere((share) => share.taskId == 'deleted-id').title,
+        'Old task title',
+      );
+      expect(
+        shares.singleWhere((share) => share.taskId == 'deleted-id').seconds,
+        300,
+      );
+      expect(shares.singleWhere((share) => share.taskId == null).seconds, 120);
+      expect(
+        shares.fold<int>(0, (sum, share) => sum + share.seconds),
+        projectSeconds,
+      );
+      expect(
+        stats
+            .taskShares(
+              projectId: 'work',
+              range: periodRange(StatsPeriod.day, DateTime(2026, 11, 20)),
+            )
+            .fold<int>(0, (sum, share) => sum + share.seconds),
+        900,
+      );
+      expect(
+        stats.taskShares(projectId: null, range: firstDay).single.taskId,
+        'other-task',
+      );
+    });
     test('heatmap splits year-crossing focus into the correct years', () {
       final stats = FocusStatistics([
         entry(start: DateTime(2026, 12, 31, 23, 50), seconds: 1200),

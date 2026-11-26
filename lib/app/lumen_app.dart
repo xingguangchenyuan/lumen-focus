@@ -40,6 +40,16 @@ class _LumenAppState extends ConsumerState<LumenApp>
       fireImmediately: true,
     );
     ref.listenManual(
+      recurringSeriesProvider,
+      (_, _) => _queuePlans(),
+      fireImmediately: true,
+    );
+    ref.listenManual(
+      recurrenceExceptionsProvider,
+      (_, _) => _queuePlans(),
+      fireImmediately: true,
+    );
+    ref.listenManual(
       schedulesProvider,
       (_, _) => _queuePlans(),
       fireImmediately: true,
@@ -63,6 +73,9 @@ class _LumenAppState extends ConsumerState<LumenApp>
         unawaited(_resumeReminders());
       }
     });
+    ref
+        .read(dailyRecurrenceCoordinatorProvider)
+        .start(rollover: _rolloverDailyTasks);
     WidgetsBinding.instance.addPostFrameCallback((_) => _connectReminders());
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdates());
   }
@@ -110,7 +123,21 @@ class _LumenAppState extends ConsumerState<LumenApp>
           if (!mounted || ref.read(backupMutationInProgressProvider)) return;
           await ref
               .read(remindersProvider)
-              .syncPlans(tasks: fresh.tasks, schedules: fresh.schedules);
+              .syncPlans(
+                tasks: fresh.tasks,
+                schedules: fresh.schedules,
+                recurringTemplates: [
+                  for (final series in fresh.recurringSeries) series.template,
+                ],
+                excludedOccurrences: {
+                  for (final series in fresh.recurringSeries)
+                    series.seriesId: series.excludedDates.toSet(),
+                },
+                disabledSeries: {
+                  for (final series in fresh.recurringSeries)
+                    if (!series.enabled) series.seriesId,
+                },
+              );
         });
       } on Object catch (error) {
         debugPrint('Reminder synchronization: $error');
@@ -164,7 +191,26 @@ class _LumenAppState extends ConsumerState<LumenApp>
         case ReminderIntentKind.showFocus:
           await timer.reconcile();
           if (!mounted || ref.read(backupMutationInProgressProvider)) return;
-          final taskId = intent.taskId;
+          var taskId = intent.taskId;
+          if (intent.seriesId != null &&
+              intent.occurrenceKey != null &&
+              ref.read(timerProvider).status == TimerStatus.idle) {
+            final day = DateTime.tryParse(intent.occurrenceKey!);
+            if (day != null &&
+                RegExp(r'^\d{4}-\d{2}-\d{2}$')
+                    .hasMatch(intent.occurrenceKey!) &&
+                day.toIso8601String().startsWith(intent.occurrenceKey!)) {
+              final occurrence = await ref
+                  .read(backupServiceProvider)
+                  .withStableData(
+                    () => ref
+                        .read(repositoryProvider)
+                        .ensureSeriesOccurrenceForDay(intent.seriesId!, day),
+                  );
+              taskId = occurrence?.id;
+              if (occurrence != null && mounted) ref.invalidate(tasksProvider);
+            }
+          }
           if (taskId != null &&
               ref.read(timerProvider).status == TimerStatus.idle) {
             await ref.read(tasksProvider.future);
@@ -178,6 +224,35 @@ class _LumenAppState extends ConsumerState<LumenApp>
     }
   }
 
+  Future<void> _rolloverDailyTasks(DateTime _) =>
+      ref.read(backupServiceProvider).withStableData(() async {
+        if (!mounted || ref.read(backupMutationInProgressProvider)) return;
+        try {
+          await ref.read(timerProvider.notifier).reconcile();
+        } on Object catch (error) {
+          debugPrint('Daily task timer recovery: $error');
+        }
+        if (!mounted || ref.read(backupMutationInProgressProvider)) return;
+        final now = ref.read(calendarClockProvider)();
+        await ref.read(repositoryProvider).rolloverRecurringTasks(now: now);
+        if (mounted) {
+          await ref
+              .read(timerProvider.notifier)
+              .refreshTaskOccurrenceForDay(now);
+        }
+      });
+
+  Future<void> _refreshDailyTaskRollover() async {
+    if (!mounted) return;
+    try {
+      await ref
+          .read(dailyRecurrenceCoordinatorProvider)
+          .refresh(rollover: _rolloverDailyTasks);
+    } on Object catch (error) {
+      debugPrint('Daily task rollover: $error');
+    }
+  }
+
   Future<void> _resumeReminders() {
     final next = _resumeQueue.then((_) async {
       if (!mounted || ref.read(backupMutationInProgressProvider)) return;
@@ -188,7 +263,7 @@ class _LumenAppState extends ConsumerState<LumenApp>
         debugPrint('Reminder permission refresh: $error');
       } finally {
         if (mounted && !ref.read(backupMutationInProgressProvider)) {
-          await ref.read(timerProvider.notifier).reconcile();
+          await _refreshDailyTaskRollover();
           _queuePlans();
         }
       }
@@ -202,6 +277,14 @@ class _LumenAppState extends ConsumerState<LumenApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) unawaited(_resumeReminders());
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (ref.read(settingsProvider).locale == null) {
+      _queuePlans();
+      unawaited(_resumeReminders());
+    }
   }
 
   @override
@@ -240,23 +323,27 @@ class _LumenAppState extends ConsumerState<LumenApp>
       theme: lumenTheme(palette, isBreak, settings.mode),
       builder: (context, child) => GlassSurfaceScope(
         opacity: settings.glassOpacity,
-        child: RecoveryGuard(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (!settings.onboarded)
-                Positioned.fill(
-                  key: const ValueKey('welcome-wallpaper'),
-                  child: ColoredBox(
-                    color: Theme.of(context).colorScheme.surface,
-                    child: const WallpaperLayer(isBreak: false),
+        child: WallpaperSurfaceHost(
+          isBreak: isBreak,
+          child: RecoveryGuard(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (!settings.onboarded)
+                  Positioned.fill(
+                    key: const ValueKey('welcome-wallpaper'),
+                    child: ColoredBox(
+                      color: Theme.of(context).colorScheme.surface,
+                      child: const WallpaperLayer(isBreak: false),
+                    ),
                   ),
+                Material(
+                  key: const ValueKey('router-layer'),
+                  type: MaterialType.transparency,
+                  child: child!,
                 ),
-              BackdropGroup(
-                key: const ValueKey('router-layer'),
-                child: Material(type: MaterialType.transparency, child: child!),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

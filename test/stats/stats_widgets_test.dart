@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen_focus/data/models.dart';
@@ -9,13 +10,17 @@ import 'package:lumen_focus/data/repository.dart';
 import 'package:lumen_focus/features/goals/view/goal_editors.dart';
 import 'package:lumen_focus/features/goals/view/goals_sheet.dart';
 import 'package:lumen_focus/features/goals/widgets/goal_celebration_host.dart';
+import 'package:lumen_focus/features/stats/providers/stats_calculations.dart';
 import 'package:lumen_focus/features/stats/view/record_editor.dart';
 import 'package:lumen_focus/features/stats/view/stats_page.dart';
 import 'package:lumen_focus/features/stats/widgets/focus_timeline.dart';
+import 'package:lumen_focus/features/stats/widgets/stats_charts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MemoryRepository extends Fake implements FocusRepository {
   List<FocusSession> sessions = [];
+  List<FocusTask> tasks = [];
+  List<FocusProject> projects = [];
   List<FocusGoal> goals = [];
   List<FocusSchedule> schedules = [];
   final changes = StreamController<List<FocusSession>>.broadcast();
@@ -47,9 +52,9 @@ class MemoryRepository extends Fake implements FocusRepository {
   }
 
   @override
-  Stream<List<FocusTask>> watchTasks() => Stream.value([]);
+  Stream<List<FocusTask>> watchTasks() => Stream.value(tasks);
   @override
-  Stream<List<FocusProject>> watchProjects() => Stream.value([]);
+  Stream<List<FocusProject>> watchProjects() => Stream.value(projects);
   @override
   Future<void> saveSession(FocusSession session) async {
     savedSession = session;
@@ -207,6 +212,73 @@ void main() {
         preferences,
         brightness: Brightness.light,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'group legend and ring show task durations and return to overview',
+    (tester) async {
+      const project = FocusProject(id: 'group', name: 'Writing');
+      final tasks = [
+        FocusTask(id: 'task-a', title: 'Draft', createdAt: DateTime(2026)),
+        FocusTask(id: 'task-b', title: 'Draft', createdAt: DateTime(2026)),
+      ];
+      const details = [
+        TaskShare(taskId: 'task-a', title: 'Draft', seconds: 600),
+        TaskShare(taskId: 'task-b', title: 'Draft', seconds: 450),
+        TaskShare(taskId: 'deleted-task', title: 'Saved title', seconds: 300),
+        TaskShare(taskId: null, title: null, seconds: 150),
+      ];
+      var selected = false;
+      String? selectedId;
+      await mount(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) => ProjectShareChart(
+            shares: const [ProjectShare(projectId: 'group', seconds: 1500)],
+            projects: const [project],
+            taskShares: selected ? details : const [],
+            tasks: tasks,
+            tasksLoaded: true,
+            projectsLoaded: true,
+            selectedId: selectedId,
+            hasSelection: selected,
+            onSelected: (id) => setState(() {
+              selected = true;
+              selectedId = id;
+            }),
+            onBack: () => setState(() => selected = false),
+          ),
+        ),
+        repository,
+        preferences,
+      );
+
+      expect(
+        find.text('Tap a group slice or legend to view task time'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Writing'));
+      await tester.pumpAndSettle();
+      expect(find.text('Draft'), findsNWidgets(2));
+      expect(find.text('Saved title'), findsOneWidget);
+      expect(find.text('Deleted task'), findsOneWidget);
+      expect(find.text('Unassigned'), findsOneWidget);
+      expect(find.byKey(const ValueKey('task-share:task-a')), findsOneWidget);
+      expect(find.byKey(const ValueKey('task-share:task-b')), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back to group overview'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Tap a group slice or legend to view task time'),
+        findsOneWidget,
+      );
+
+      final pie = tester.getRect(find.byType(PieChart));
+      await tester.tapAt(Offset(pie.center.dx + 50, pie.center.dy));
+      await tester.pumpAndSettle();
+      expect(find.text('Draft'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
   );

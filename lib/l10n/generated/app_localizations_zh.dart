@@ -1064,10 +1064,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copy306e173f22 => '文字对比度不足时会自动加强遮罩。';
 
   @override
-  String get glassOpacityTitle => '不透明区块透明度';
+  String get glassOpacityTitle => '区块不透明度';
 
   @override
-  String get glassOpacityHint => '调整毛玻璃卡片的通透程度，100% 为默认外观。';
+  String get glassOpacityHint => '数值越低越通透，100% 为纯色区块。预览与实际卡片使用相同效果。';
 
   @override
   String get updateCheckRow => '检查更新';

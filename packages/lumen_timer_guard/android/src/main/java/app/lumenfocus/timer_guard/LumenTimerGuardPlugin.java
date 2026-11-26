@@ -55,6 +55,10 @@ public final class LumenTimerGuardPlugin implements FlutterPlugin, MethodChannel
                     display.openOverlaySettings();
                     result.success(null);
                     break;
+                case "openFocus":
+                    display.openFocus();
+                    result.success(null);
+                    break;
                 case "sync":
                     display.sync(this, call.arguments);
                     result.success(null);

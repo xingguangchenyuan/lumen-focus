@@ -500,6 +500,9 @@ class TimerController extends Notifier<TimerState> {
     // bootstrap reconciliation. Flush it atomically before accepting a new run.
     await _flushCompletion();
     final now = _now();
+    // A cold start may still show yesterday's occurrence; resolve the current
+    // day before the session identity is committed.
+    if (state.taskId != null) await _refreshTaskOccurrenceForDay(now);
     final id = newId();
     final deadline = now.add(Duration(seconds: state.plannedSeconds));
     await _commit(
@@ -593,6 +596,54 @@ class TimerController extends Notifier<TimerState> {
     }
     if (state.status == TimerStatus.finished) return false;
     return _start();
+  }
+
+  /// Advancing a recurring task changes only an idle selection. An active
+  /// session keeps the task identity under which it began, including midnight.
+  Future<bool> refreshTaskOccurrenceForDay(DateTime day) =>
+      _run(() => _refreshTaskOccurrenceForDay(day));
+
+  Future<bool> _refreshTaskOccurrenceForDay(DateTime day) async {
+    final taskId = state.taskId;
+    if (state.status != TimerStatus.idle || taskId == null) return true;
+    // The task stream may still be loading during a cold start; consult the
+    // store directly instead of silently starting against yesterday's instance.
+    final streamed = ref
+        .read(tasksProvider)
+        .value
+        ?.where((task) => task.id == taskId)
+        .firstOrNull;
+    final repository = ref.read(repositoryProvider);
+    final selected = streamed ?? await repository.findTask(taskId);
+    if (selected == null || selected.recurrence.trim().isEmpty) return true;
+    // A deliberately chosen future occurrence is not stale.
+    if (_occursAfter(selected, day)) return true;
+    final current = await repository.ensureTaskOccurrenceForDay(taskId, day);
+    if (current == null || current.isCompleted || current.id == taskId) {
+      return true;
+    }
+    await _commit(
+      state.copyWith(
+        taskId: current.id,
+        taskTitle: current.title,
+        projectId: current.projectId,
+      ),
+    );
+    return true;
+  }
+
+  /// True when [task] belongs to a civil day after [day], so it is a planned
+  /// occurrence rather than a stale one from an earlier day.
+  static bool _occursAfter(FocusTask task, DateTime day) {
+    final today = DateTime(day.year, day.month, day.day);
+    final key = task.occurrenceKey;
+    DateTime? occurrence;
+    if (key != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(key)) {
+      occurrence = DateTime.tryParse(key);
+    }
+    final due = task.dueAt;
+    occurrence ??= due == null ? null : DateTime(due.year, due.month, due.day);
+    return occurrence != null && occurrence.isAfter(today);
   }
 
   Future<bool> selectTask(String? taskId) => _run(() async {

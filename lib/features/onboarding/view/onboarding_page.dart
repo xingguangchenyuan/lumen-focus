@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/settings.dart';
+import '../../../core/android_timer_display.dart';
 import '../../../core/reminders.dart';
 import '../../../core/ui.dart';
 import '../../../data/models.dart';
 import '../../../data/providers.dart';
+import '../../settings/view/android_timer_display_settings.dart';
 import '../../settings/widgets/settings_controls.dart';
 import '../../wallpaper/widgets/builtin_wallpaper_grid.dart';
 
@@ -24,15 +26,49 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   int _goal = 8;
   bool _busy = false;
   bool _permissionBusy = false;
+  // A quick second tap during the step animation would otherwise advance two
+  // steps and skip the wallpaper choice entirely.
+  bool _transitioning = false;
+  final _scroll = ScrollController();
   bool? _notifications;
   String? _error;
   late WallpaperChoice _wallpaper;
+  late AndroidTimerDisplayMode _display;
+
+  bool get _canAdvance => !_busy && !_transitioning;
+
+  /// Keeps the switch animation from swallowing another tap, which would move
+  /// two steps at once and skip the wallpaper choice.
+  void _lock() {
+    _transitioning = true;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    Future<void>.delayed(
+      reducedMotion ? Duration.zero : const Duration(milliseconds: 280),
+    ).then((_) {
+      if (mounted) setState(() => _transitioning = false);
+    });
+  }
+
+  /// A new step always starts at the top, never at the previous step's offset.
+  void _resetScroll() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    _wallpaper = ref.read(settingsProvider).focusWallpaper;
+    final settings = ref.read(settingsProvider);
+    _wallpaper = settings.focusWallpaper;
+    _display = settings.androidTimerDisplay;
     _readPermission();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   Future<void> _readPermission() async {
@@ -45,7 +81,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   Future<void> _advance({bool skip = false}) async {
-    if (_busy) return;
+    if (_busy || _transitioning) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -61,9 +97,25 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
               ),
             );
       }
+      if (_step == 2) {
+        await ref
+            .read(settingsProvider.notifier)
+            .update(
+              (s) => s.copyWith(
+                androidTimerDisplay: _display,
+                androidTimerDisplayChosen: true,
+              ),
+            );
+      }
       if (_step < 2) {
         HapticFeedback.selectionClick();
-        if (mounted) setState(() => _step++);
+        if (mounted) {
+          setState(() {
+            _step++;
+            _lock();
+          });
+          _resetScroll();
+        }
       } else {
         if (!skip) {
           final goals = ref.read(goalsProvider).value ?? <FocusGoal>[];
@@ -92,6 +144,17 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _back() {
+    if (_busy || _transitioning || _step == 0) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _step--;
+      _error = null;
+      _lock();
+    });
+    _resetScroll();
   }
 
   Future<void> _permission() async {
@@ -347,7 +410,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             ),
             const SizedBox(height: 16),
             Text(
-              context.l10n.messageddcf6470((_goal * ref.watch(settingsProvider).focusMinutes).toString()),
+              context.l10n.messageddcf6470(
+                (_goal * ref.watch(settingsProvider).focusMinutes).toString(),
+              ),
               style: TextStyle(color: context.muted, fontSize: 12),
             ),
           ],
@@ -406,122 +471,184 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           ],
         ),
       ),
+      if (AndroidTimerDisplay.supported) ...[
+        const SizedBox(height: 22),
+        GlassCard(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.picture_in_picture_alt_outlined,
+                    color: context.accent,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      context.t('退出后继续看得到计时', 'Keep the timer visible'),
+                      style: TextStyle(
+                        color: context.fg,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                context.t(
+                  '默认在状态栏下方显示顶部胶囊，退出应用后也能看到剩余时间。'
+                      '需要授权「显示在其他应用上层」，两种样式共用这一个权限。',
+                  'The top capsule shows under the status bar by default, so the '
+                      'remaining time stays visible after you leave the app. It '
+                      'needs the "display over other apps" permission, shared '
+                      'with the floating window.',
+                ),
+                style: TextStyle(
+                  color: context.muted,
+                  fontSize: 12,
+                  height: 1.7,
+                ),
+              ),
+              const SizedBox(height: 14),
+              // Requests and re-checks the same permission the settings use.
+              AndroidTimerDisplaySettings(
+                value: _display,
+                embedded: true,
+                onChanged: (value) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _display = value);
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
     ],
   );
 
   @override
   Widget build(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    return SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 660),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 14, 16, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'LUMEN FOCUS',
-                        style: TextStyle(
-                          color: context.fg,
-                          fontSize: 11,
-                          letterSpacing: 2.5,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: _busy ? null : () => _advance(skip: true),
-                      child: Text(
-                        context.l10n.copy114a0e5d88,
-                        style: TextStyle(color: context.muted),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
-                child: Semantics(
-                  label: context.l10n.message93410f21((_step + 1).toString()),
-                  child: Row(
-                    children: List.generate(
-                      3,
-                      (index) => Expanded(
-                        child: Container(
-                          margin: EdgeInsets.only(right: index < 2 ? 6 : 0),
-                          height: 2,
-                          color: index <= _step
-                              ? context.accent
-                              : context.fg.withValues(alpha: .12),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(28, 32, 28, 24),
-                  child: AnimatedSwitcher(
-                    duration: reducedMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 280),
-                    switchInCurve: Curves.easeOutCubic,
-                    child: KeyedSubtree(
-                      key: ValueKey(_step),
-                      child: switch (_step) {
-                        0 => _intro(context),
-                        1 => _chooseWallpaper(context),
-                        _ => _chooseGoal(context),
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              if (_error != null)
+    return PopScope<Object?>(
+      // The system back gesture walks the steps backwards before leaving.
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 660),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 28),
-                  child: SettingsMessage(_error!, error: true),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 8, 28, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(56),
-                      ),
-                      onPressed: _busy ? null : () => _advance(),
-                      child: Text(
-                        _busy
-                            ? context.l10n.copy4c8592ba9a
-                            : _step == 2
-                            ? context.l10n.copy414cb1fe73
-                            : context.l10n.copya4bd825580,
-                      ),
-                    ),
-                    if (_step > 0)
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                _step--;
-                                _error = null;
-                              }),
+                  padding: const EdgeInsets.fromLTRB(24, 14, 16, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
                         child: Text(
-                          context.l10n.copy5bf6faaf7c,
+                          'LUMEN FOCUS',
+                          style: TextStyle(
+                            color: context.fg,
+                            fontSize: 11,
+                            letterSpacing: 2.5,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _canAdvance
+                            ? () => _advance(skip: true)
+                            : null,
+                        child: Text(
+                          context.l10n.copy114a0e5d88,
                           style: TextStyle(color: context.muted),
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Semantics(
+                    label: context.l10n.message93410f21((_step + 1).toString()),
+                    child: Row(
+                      children: List.generate(
+                        3,
+                        (index) => Expanded(
+                          child: Container(
+                            margin: EdgeInsets.only(right: index < 2 ? 6 : 0),
+                            height: 2,
+                            color: index <= _step
+                                ? context.accent
+                                : context.fg.withValues(alpha: .12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(28, 32, 28, 24),
+                    child: AnimatedSwitcher(
+                      duration: reducedMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 280),
+                      switchInCurve: Curves.easeOutCubic,
+                      child: KeyedSubtree(
+                        key: ValueKey(_step),
+                        child: switch (_step) {
+                          0 => _intro(context),
+                          1 => _chooseWallpaper(context),
+                          _ => _chooseGoal(context),
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: SettingsMessage(_error!, error: true),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 8, 28, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(56),
+                        ),
+                        onPressed: _canAdvance ? () => _advance() : null,
+                        child: Text(
+                          _busy
+                              ? context.l10n.copy4c8592ba9a
+                              : _step == 2
+                              ? context.l10n.copy414cb1fe73
+                              : context.l10n.copya4bd825580,
+                        ),
+                      ),
+                      if (_step > 0)
+                        TextButton(
+                          onPressed: _canAdvance ? _back : null,
+                          child: Text(
+                            context.l10n.copy5bf6faaf7c,
+                            style: TextStyle(color: context.muted),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -19,10 +19,21 @@ class TasksPage extends ConsumerStatefulWidget {
 }
 
 class _TasksPageState extends ConsumerState<TasksPage> {
-  DateTime _selectedDay = _dateOnly(DateTime.now());
+  late DateTime _selectedDay;
   TaskBucket _bucket = TaskBucket.today;
   String? _projectFilter;
   final Set<String> _changingTasks = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDay = ref.read(activeCivilDayProvider);
+    ref.listenManual(activeCivilDayProvider, (previous, next) {
+      if (previous != null && isSameDay(_selectedDay, previous)) {
+        setState(() => _selectedDay = next);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -255,7 +266,8 @@ class _TasksPageState extends ConsumerState<TasksPage> {
     int oldIndex,
     int newIndex,
   ) async {
-    if (newIndex > oldIndex) newIndex -= 1;
+    // onReorderItem already adjusts the destination for the removed item.
+    if (oldIndex == newIndex) return;
     final ids = items.map((task) => task.id).toList();
     final moved = ids.removeAt(oldIndex);
     ids.insert(newIndex, moved);
@@ -1901,6 +1913,128 @@ class _RecurrencePicker extends StatelessWidget {
   }
 }
 
+class _ProjectEditorSheet extends StatefulWidget {
+  const _ProjectEditorSheet({required this.colors});
+  final List<int> colors;
+
+  @override
+  State<_ProjectEditorSheet> createState() => _ProjectEditorSheetState();
+}
+
+class _ProjectEditorSheetState extends State<_ProjectEditorSheet> {
+  final _name = TextEditingController();
+  late int _color = widget.colors.first;
+  bool _missingName = false;
+
+  void _save() {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _missingName = true);
+      return;
+    }
+    Navigator.of(context).pop((name: name, color: _color));
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedPadding(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180),
+    curve: Curves.easeOutCubic,
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: SingleChildScrollView(
+      key: const Key('project-editor-scroll'),
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            context.l10n.copy2308993571,
+            style: TextStyle(
+              color: context.fg,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const Key('project-name-field'),
+            controller: _name,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _save(),
+            onChanged: (_) {
+              if (_missingName) setState(() => _missingName = false);
+            },
+            decoration: InputDecoration(
+              labelText: context.l10n.copy84f28b852b,
+              errorText: _missingName
+                  ? context.t('请输入清单名称', 'Enter a list name')
+                  : null,
+              prefixIcon: const Icon(Icons.folder_outlined),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: widget.colors
+                .map(
+                  (value) => Semantics(
+                    button: true,
+                    selected: _color == value,
+                    label: context.t(
+                      '清单颜色 ${widget.colors.indexOf(value) + 1}',
+                      'List color ${widget.colors.indexOf(value) + 1}',
+                    ),
+                    child: InkWell(
+                      key: ValueKey('project-color-$value'),
+                      onTap: () => setState(() => _color = value),
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        width: 29,
+                        height: 29,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(value),
+                          border: Border.all(
+                            color: _color == value
+                                ? context.fg
+                                : Colors.transparent,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              key: const Key('project-save-button'),
+              onPressed: _save,
+              child: Text(context.l10n.copy64f9f5f785),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _ProjectsSheet extends ConsumerStatefulWidget {
   const _ProjectsSheet({required this.projects});
   final List<FocusProject> projects;
@@ -2016,89 +2150,18 @@ class _ProjectsSheetState extends ConsumerState<_ProjectsSheet> {
   );
 
   Future<void> _createProject() async {
-    final name = TextEditingController();
-    var color = _colors[0];
-    final projectName = await showGlassSheet<String>(
+    final draft = await showGlassSheet<({String name, int color})>(
       context,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.l10n.copy2308993571,
-                style: TextStyle(
-                  color: context.fg,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: name,
-                autofocus: true,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (value) =>
-                    Navigator.of(sheetContext).pop(value.trim()),
-                decoration: InputDecoration(
-                  labelText: context.l10n.copy84f28b852b,
-                  prefixIcon: const Icon(Icons.folder_outlined),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                children: _colors
-                    .map(
-                      (value) => InkWell(
-                        onTap: () => setSheetState(() => color = value),
-                        borderRadius: BorderRadius.circular(20),
-                        child: Container(
-                          width: 29,
-                          height: 29,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Color(value),
-                            border: Border.all(
-                              color: color == value
-                                  ? context.fg
-                                  : Colors.transparent,
-                              width: 2,
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () =>
-                      Navigator.of(sheetContext).pop(name.text.trim()),
-                  child: Text(context.l10n.copy64f9f5f785),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      builder: (context) => _ProjectEditorSheet(colors: _colors),
     );
-    name.dispose();
-    if (projectName == null || projectName.trim().isEmpty) return;
+    if (draft == null || !mounted) return;
     await ref
         .read(repositoryProvider)
         .saveProject(
           FocusProject(
             id: newId(),
-            name: projectName.trim(),
-            color: color,
+            name: draft.name,
+            color: draft.color,
             sortOrder: widget.projects.length,
           ),
         );

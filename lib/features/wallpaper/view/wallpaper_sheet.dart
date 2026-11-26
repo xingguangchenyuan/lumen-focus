@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/settings.dart';
+import '../../../app/theme.dart';
+import '../../../core/glass_backdrop.dart';
 import '../../../core/ui.dart';
 import '../providers/wallpaper_catalog.dart';
 import '../providers/wallpaper_provider.dart';
@@ -545,100 +547,141 @@ class WallpaperFocusPreview extends ConsumerWidget {
         ?.value;
     final fg = palette?.foreground ?? Colors.white;
     final accent = palette?.scheme.primary ?? const Color(0xffc4c4f5);
-    return AspectRatio(
-      aspectRatio: .76,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            WallpaperImage(choice: choice, blur: blur, decodeWidth: 540),
-            ColoredBox(
-              color: Colors.black.withValues(
-                alpha: palette?.effectiveShade ?? shade,
-              ),
-            ),
-            if ((palette?.effectiveLighten ?? 0) > 0)
-              ColoredBox(
-                color: Colors.white.withValues(
-                  alpha: palette!.effectiveLighten,
+    return Theme(
+      data: lumenTheme(palette, isBreak, themeMode),
+      child: AspectRatio(
+        aspectRatio: .76,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(26),
+          child: WallpaperGlassBackdrop(
+            choice: choice,
+            blur: blur,
+            shade: shade,
+            palette: palette,
+            decodeWidth: 540,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                WallpaperImage(choice: choice, blur: blur, decodeWidth: 540),
+                ColoredBox(
+                  color: Colors.black.withValues(
+                    alpha: palette?.effectiveShade ?? shade,
+                  ),
                 ),
-              ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  Row(
+                if ((palette?.effectiveLighten ?? 0) > 0)
+                  ColoredBox(
+                    color: Colors.white.withValues(
+                      alpha: palette!.effectiveLighten,
+                    ),
+                  ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(gradient: wallpaperFalloff),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
                     children: [
-                      Icon(Icons.blur_on_rounded, size: 14, color: fg),
-                      const SizedBox(width: 6),
-                      Text(
-                        context.l10n.copyc79284c31d,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: fg.withValues(alpha: .85),
+                      Row(
+                        children: [
+                          Icon(Icons.blur_on_rounded, size: 14, color: fg),
+                          const SizedBox(width: 6),
+                          Text(
+                            context.l10n.copyc79284c31d,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: fg.withValues(alpha: .85),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      // Scales with the preview box so large text never overflows.
+                      Expanded(
+                        flex: 6,
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: SizedBox(
+                                width: 154,
+                                height: 154,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: accent.withValues(alpha: .85),
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: Center(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            isBreak ? '05:00' : '25:00',
+                                            style: TextStyle(
+                                              color: fg,
+                                              fontSize: 36,
+                                              fontWeight: FontWeight.w300,
+                                              letterSpacing: -1.6,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            isBreak
+                                                ? context.l10n.copya2de87bb3b
+                                                : context.l10n.copy7eb94f2df2,
+                                            style: TextStyle(
+                                              color: fg.withValues(alpha: .85),
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      GlassCard(
+                        key: const ValueKey('wallpaper-glass-preview'),
+                        opacity: glassOpacity,
+                        borderRadius: 16,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                context.l10n.glassOpacityTitle,
+                                style: TextStyle(color: fg, fontSize: 11),
+                              ),
+                            ),
+                            Text(
+                              '${(glassOpacity * 100).round()}%',
+                              style: TextStyle(color: fg, fontSize: 12),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  const Spacer(),
-                  Container(
-                    width: 154,
-                    height: 154,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: accent.withValues(alpha: .85),
-                        width: 2,
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          isBreak ? '05:00' : '25:00',
-                          style: TextStyle(
-                            color: fg,
-                            fontSize: 36,
-                            fontWeight: FontWeight.w300,
-                            letterSpacing: -1.6,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          isBreak
-                              ? context.l10n.copya2de87bb3b
-                              : context.l10n.copy7eb94f2df2,
-                          style: TextStyle(
-                            color: fg.withValues(alpha: .85),
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    width: 86,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: fg.withValues(
-                        alpha: (.13 * glassOpacity).clamp(.03, .13),
-                      ),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: fg.withValues(
-                          alpha: (.18 * glassOpacity).clamp(.04, .18),
-                        ),
-                      ),
-                    ),
-                    child: Icon(Icons.play_arrow_rounded, color: fg, size: 21),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

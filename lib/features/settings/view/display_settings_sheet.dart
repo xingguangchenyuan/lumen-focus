@@ -73,8 +73,12 @@ class _DisplaySettingsSheetState extends ConsumerState<DisplaySettingsSheet> {
         ),
         AndroidTimerDisplaySettings(
           value: settings.androidTimerDisplay,
-          onChanged: (value) =>
-              _update((s) => s.copyWith(androidTimerDisplay: value)),
+          onChanged: (value) => _update(
+            (s) => s.copyWith(
+              androidTimerDisplay: value,
+              androidTimerDisplayChosen: true,
+            ),
+          ),
         ),
         SettingsGroupLabel(context.l10n.copy28c51c9844),
         SettingsChoices<String>(

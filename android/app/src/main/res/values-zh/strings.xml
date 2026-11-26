@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">刻光</string>
+    <string name="recurring_reminder_channel_name">专注计划</string>
+    <string name="recurring_reminder_channel_description">定时专注提醒</string>
 </resources>

@@ -49,6 +49,9 @@ class QuietReminders extends ReminderService {
   Future<void> syncPlans({
     required List<FocusTask> tasks,
     required List<FocusSchedule> schedules,
+    List<FocusTask> recurringTemplates = const [],
+    Map<String, Set<String>> excludedOccurrences = const {},
+    Set<String> disabledSeries = const {},
   }) async {
     planSyncs++;
   }

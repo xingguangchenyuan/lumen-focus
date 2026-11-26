@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import app.lumenfocus.lumen_focus.recurring.LumenRecurringRemindersPlugin
 import app.lumenfocus.timer_guard.LumenTimerGuardPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,6 +20,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (!flutterEngine.plugins.has(LumenRecurringRemindersPlugin::class.java)) {
+            flutterEngine.plugins.add(LumenRecurringRemindersPlugin())
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -91,6 +95,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        // The timer's explicit return signal only selects the focus branch.
+        // Automatic Intent.data deeplinks are disabled in the manifest so
+        // Flutter cannot also inject an unrelated route during task re-entry.
         if (intent.getBooleanExtra(LumenTimerGuardPlugin.EXTRA_SHOW_FOCUS, false)) {
             flutterEngine?.navigationChannel?.pushRouteInformation("/focus")
         }

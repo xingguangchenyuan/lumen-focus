@@ -3581,6 +3581,565 @@ class PresetsCompanion extends UpdateCompanion<PresetRow> {
   }
 }
 
+class $RecurringSeriesEntriesTable extends RecurringSeriesEntries
+    with TableInfo<$RecurringSeriesEntriesTable, RecurringSeriesRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RecurringSeriesEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _seriesIdMeta = const VerificationMeta(
+    'seriesId',
+  );
+  @override
+  late final GeneratedColumn<String> seriesId = GeneratedColumn<String>(
+    'series_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _templateJsonMeta = const VerificationMeta(
+    'templateJson',
+  );
+  @override
+  late final GeneratedColumn<String> templateJson = GeneratedColumn<String>(
+    'template_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [seriesId, templateJson, enabled];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'recurring_series_entries';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RecurringSeriesRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('series_id')) {
+      context.handle(
+        _seriesIdMeta,
+        seriesId.isAcceptableOrUnknown(data['series_id']!, _seriesIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_seriesIdMeta);
+    }
+    if (data.containsKey('template_json')) {
+      context.handle(
+        _templateJsonMeta,
+        templateJson.isAcceptableOrUnknown(
+          data['template_json']!,
+          _templateJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_templateJsonMeta);
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {seriesId};
+  @override
+  RecurringSeriesRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RecurringSeriesRow(
+      seriesId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}series_id'],
+      )!,
+      templateJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}template_json'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+    );
+  }
+
+  @override
+  $RecurringSeriesEntriesTable createAlias(String alias) {
+    return $RecurringSeriesEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class RecurringSeriesRow extends DataClass
+    implements Insertable<RecurringSeriesRow> {
+  final String seriesId;
+  final String templateJson;
+  final bool enabled;
+  const RecurringSeriesRow({
+    required this.seriesId,
+    required this.templateJson,
+    required this.enabled,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['series_id'] = Variable<String>(seriesId);
+    map['template_json'] = Variable<String>(templateJson);
+    map['enabled'] = Variable<bool>(enabled);
+    return map;
+  }
+
+  RecurringSeriesEntriesCompanion toCompanion(bool nullToAbsent) {
+    return RecurringSeriesEntriesCompanion(
+      seriesId: Value(seriesId),
+      templateJson: Value(templateJson),
+      enabled: Value(enabled),
+    );
+  }
+
+  factory RecurringSeriesRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RecurringSeriesRow(
+      seriesId: serializer.fromJson<String>(json['seriesId']),
+      templateJson: serializer.fromJson<String>(json['templateJson']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'seriesId': serializer.toJson<String>(seriesId),
+      'templateJson': serializer.toJson<String>(templateJson),
+      'enabled': serializer.toJson<bool>(enabled),
+    };
+  }
+
+  RecurringSeriesRow copyWith({
+    String? seriesId,
+    String? templateJson,
+    bool? enabled,
+  }) => RecurringSeriesRow(
+    seriesId: seriesId ?? this.seriesId,
+    templateJson: templateJson ?? this.templateJson,
+    enabled: enabled ?? this.enabled,
+  );
+  RecurringSeriesRow copyWithCompanion(RecurringSeriesEntriesCompanion data) {
+    return RecurringSeriesRow(
+      seriesId: data.seriesId.present ? data.seriesId.value : this.seriesId,
+      templateJson: data.templateJson.present
+          ? data.templateJson.value
+          : this.templateJson,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecurringSeriesRow(')
+          ..write('seriesId: $seriesId, ')
+          ..write('templateJson: $templateJson, ')
+          ..write('enabled: $enabled')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(seriesId, templateJson, enabled);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RecurringSeriesRow &&
+          other.seriesId == this.seriesId &&
+          other.templateJson == this.templateJson &&
+          other.enabled == this.enabled);
+}
+
+class RecurringSeriesEntriesCompanion
+    extends UpdateCompanion<RecurringSeriesRow> {
+  final Value<String> seriesId;
+  final Value<String> templateJson;
+  final Value<bool> enabled;
+  final Value<int> rowid;
+  const RecurringSeriesEntriesCompanion({
+    this.seriesId = const Value.absent(),
+    this.templateJson = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RecurringSeriesEntriesCompanion.insert({
+    required String seriesId,
+    required String templateJson,
+    this.enabled = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : seriesId = Value(seriesId),
+       templateJson = Value(templateJson);
+  static Insertable<RecurringSeriesRow> custom({
+    Expression<String>? seriesId,
+    Expression<String>? templateJson,
+    Expression<bool>? enabled,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (seriesId != null) 'series_id': seriesId,
+      if (templateJson != null) 'template_json': templateJson,
+      if (enabled != null) 'enabled': enabled,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RecurringSeriesEntriesCompanion copyWith({
+    Value<String>? seriesId,
+    Value<String>? templateJson,
+    Value<bool>? enabled,
+    Value<int>? rowid,
+  }) {
+    return RecurringSeriesEntriesCompanion(
+      seriesId: seriesId ?? this.seriesId,
+      templateJson: templateJson ?? this.templateJson,
+      enabled: enabled ?? this.enabled,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (seriesId.present) {
+      map['series_id'] = Variable<String>(seriesId.value);
+    }
+    if (templateJson.present) {
+      map['template_json'] = Variable<String>(templateJson.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecurringSeriesEntriesCompanion(')
+          ..write('seriesId: $seriesId, ')
+          ..write('templateJson: $templateJson, ')
+          ..write('enabled: $enabled, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RecurrenceExceptionsTable extends RecurrenceExceptions
+    with TableInfo<$RecurrenceExceptionsTable, RecurrenceExceptionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RecurrenceExceptionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _seriesIdMeta = const VerificationMeta(
+    'seriesId',
+  );
+  @override
+  late final GeneratedColumn<String> seriesId = GeneratedColumn<String>(
+    'series_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _occurrenceKeyMeta = const VerificationMeta(
+    'occurrenceKey',
+  );
+  @override
+  late final GeneratedColumn<String> occurrenceKey = GeneratedColumn<String>(
+    'occurrence_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _templateJsonMeta = const VerificationMeta(
+    'templateJson',
+  );
+  @override
+  late final GeneratedColumn<String> templateJson = GeneratedColumn<String>(
+    'template_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [seriesId, occurrenceKey, templateJson];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'recurrence_exceptions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RecurrenceExceptionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('series_id')) {
+      context.handle(
+        _seriesIdMeta,
+        seriesId.isAcceptableOrUnknown(data['series_id']!, _seriesIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_seriesIdMeta);
+    }
+    if (data.containsKey('occurrence_key')) {
+      context.handle(
+        _occurrenceKeyMeta,
+        occurrenceKey.isAcceptableOrUnknown(
+          data['occurrence_key']!,
+          _occurrenceKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_occurrenceKeyMeta);
+    }
+    if (data.containsKey('template_json')) {
+      context.handle(
+        _templateJsonMeta,
+        templateJson.isAcceptableOrUnknown(
+          data['template_json']!,
+          _templateJsonMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {seriesId, occurrenceKey};
+  @override
+  RecurrenceExceptionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RecurrenceExceptionRow(
+      seriesId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}series_id'],
+      )!,
+      occurrenceKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}occurrence_key'],
+      )!,
+      templateJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}template_json'],
+      ),
+    );
+  }
+
+  @override
+  $RecurrenceExceptionsTable createAlias(String alias) {
+    return $RecurrenceExceptionsTable(attachedDatabase, alias);
+  }
+}
+
+class RecurrenceExceptionRow extends DataClass
+    implements Insertable<RecurrenceExceptionRow> {
+  final String seriesId;
+  final String occurrenceKey;
+  final String? templateJson;
+  const RecurrenceExceptionRow({
+    required this.seriesId,
+    required this.occurrenceKey,
+    this.templateJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['series_id'] = Variable<String>(seriesId);
+    map['occurrence_key'] = Variable<String>(occurrenceKey);
+    if (!nullToAbsent || templateJson != null) {
+      map['template_json'] = Variable<String>(templateJson);
+    }
+    return map;
+  }
+
+  RecurrenceExceptionsCompanion toCompanion(bool nullToAbsent) {
+    return RecurrenceExceptionsCompanion(
+      seriesId: Value(seriesId),
+      occurrenceKey: Value(occurrenceKey),
+      templateJson: templateJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(templateJson),
+    );
+  }
+
+  factory RecurrenceExceptionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RecurrenceExceptionRow(
+      seriesId: serializer.fromJson<String>(json['seriesId']),
+      occurrenceKey: serializer.fromJson<String>(json['occurrenceKey']),
+      templateJson: serializer.fromJson<String?>(json['templateJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'seriesId': serializer.toJson<String>(seriesId),
+      'occurrenceKey': serializer.toJson<String>(occurrenceKey),
+      'templateJson': serializer.toJson<String?>(templateJson),
+    };
+  }
+
+  RecurrenceExceptionRow copyWith({
+    String? seriesId,
+    String? occurrenceKey,
+    Value<String?> templateJson = const Value.absent(),
+  }) => RecurrenceExceptionRow(
+    seriesId: seriesId ?? this.seriesId,
+    occurrenceKey: occurrenceKey ?? this.occurrenceKey,
+    templateJson: templateJson.present ? templateJson.value : this.templateJson,
+  );
+  RecurrenceExceptionRow copyWithCompanion(RecurrenceExceptionsCompanion data) {
+    return RecurrenceExceptionRow(
+      seriesId: data.seriesId.present ? data.seriesId.value : this.seriesId,
+      occurrenceKey: data.occurrenceKey.present
+          ? data.occurrenceKey.value
+          : this.occurrenceKey,
+      templateJson: data.templateJson.present
+          ? data.templateJson.value
+          : this.templateJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecurrenceExceptionRow(')
+          ..write('seriesId: $seriesId, ')
+          ..write('occurrenceKey: $occurrenceKey, ')
+          ..write('templateJson: $templateJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(seriesId, occurrenceKey, templateJson);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RecurrenceExceptionRow &&
+          other.seriesId == this.seriesId &&
+          other.occurrenceKey == this.occurrenceKey &&
+          other.templateJson == this.templateJson);
+}
+
+class RecurrenceExceptionsCompanion
+    extends UpdateCompanion<RecurrenceExceptionRow> {
+  final Value<String> seriesId;
+  final Value<String> occurrenceKey;
+  final Value<String?> templateJson;
+  final Value<int> rowid;
+  const RecurrenceExceptionsCompanion({
+    this.seriesId = const Value.absent(),
+    this.occurrenceKey = const Value.absent(),
+    this.templateJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RecurrenceExceptionsCompanion.insert({
+    required String seriesId,
+    required String occurrenceKey,
+    this.templateJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : seriesId = Value(seriesId),
+       occurrenceKey = Value(occurrenceKey);
+  static Insertable<RecurrenceExceptionRow> custom({
+    Expression<String>? seriesId,
+    Expression<String>? occurrenceKey,
+    Expression<String>? templateJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (seriesId != null) 'series_id': seriesId,
+      if (occurrenceKey != null) 'occurrence_key': occurrenceKey,
+      if (templateJson != null) 'template_json': templateJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RecurrenceExceptionsCompanion copyWith({
+    Value<String>? seriesId,
+    Value<String>? occurrenceKey,
+    Value<String?>? templateJson,
+    Value<int>? rowid,
+  }) {
+    return RecurrenceExceptionsCompanion(
+      seriesId: seriesId ?? this.seriesId,
+      occurrenceKey: occurrenceKey ?? this.occurrenceKey,
+      templateJson: templateJson ?? this.templateJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (seriesId.present) {
+      map['series_id'] = Variable<String>(seriesId.value);
+    }
+    if (occurrenceKey.present) {
+      map['occurrence_key'] = Variable<String>(occurrenceKey.value);
+    }
+    if (templateJson.present) {
+      map['template_json'] = Variable<String>(templateJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecurrenceExceptionsCompanion(')
+          ..write('seriesId: $seriesId, ')
+          ..write('occurrenceKey: $occurrenceKey, ')
+          ..write('templateJson: $templateJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$FocusDatabase extends GeneratedDatabase {
   _$FocusDatabase(QueryExecutor e) : super(e);
   $FocusDatabaseManager get managers => $FocusDatabaseManager(this);
@@ -3590,6 +4149,10 @@ abstract class _$FocusDatabase extends GeneratedDatabase {
   late final $GoalsTable goals = $GoalsTable(this);
   late final $SchedulesTable schedules = $SchedulesTable(this);
   late final $PresetsTable presets = $PresetsTable(this);
+  late final $RecurringSeriesEntriesTable recurringSeriesEntries =
+      $RecurringSeriesEntriesTable(this);
+  late final $RecurrenceExceptionsTable recurrenceExceptions =
+      $RecurrenceExceptionsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3601,6 +4164,8 @@ abstract class _$FocusDatabase extends GeneratedDatabase {
     goals,
     schedules,
     presets,
+    recurringSeriesEntries,
+    recurrenceExceptions,
   ];
 }
 
@@ -5376,6 +5941,394 @@ typedef $$PresetsTableProcessedTableManager =
       PresetRow,
       PrefetchHooks Function()
     >;
+typedef $$RecurringSeriesEntriesTableCreateCompanionBuilder =
+    RecurringSeriesEntriesCompanion Function({
+      required String seriesId,
+      required String templateJson,
+      Value<bool> enabled,
+      Value<int> rowid,
+    });
+typedef $$RecurringSeriesEntriesTableUpdateCompanionBuilder =
+    RecurringSeriesEntriesCompanion Function({
+      Value<String> seriesId,
+      Value<String> templateJson,
+      Value<bool> enabled,
+      Value<int> rowid,
+    });
+
+class $$RecurringSeriesEntriesTableFilterComposer
+    extends Composer<_$FocusDatabase, $RecurringSeriesEntriesTable> {
+  $$RecurringSeriesEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get templateJson => $composableBuilder(
+    column: $table.templateJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RecurringSeriesEntriesTableOrderingComposer
+    extends Composer<_$FocusDatabase, $RecurringSeriesEntriesTable> {
+  $$RecurringSeriesEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get templateJson => $composableBuilder(
+    column: $table.templateJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RecurringSeriesEntriesTableAnnotationComposer
+    extends Composer<_$FocusDatabase, $RecurringSeriesEntriesTable> {
+  $$RecurringSeriesEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get seriesId =>
+      $composableBuilder(column: $table.seriesId, builder: (column) => column);
+
+  GeneratedColumn<String> get templateJson => $composableBuilder(
+    column: $table.templateJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+}
+
+class $$RecurringSeriesEntriesTableTableManager
+    extends
+        RootTableManager<
+          _$FocusDatabase,
+          $RecurringSeriesEntriesTable,
+          RecurringSeriesRow,
+          $$RecurringSeriesEntriesTableFilterComposer,
+          $$RecurringSeriesEntriesTableOrderingComposer,
+          $$RecurringSeriesEntriesTableAnnotationComposer,
+          $$RecurringSeriesEntriesTableCreateCompanionBuilder,
+          $$RecurringSeriesEntriesTableUpdateCompanionBuilder,
+          (
+            RecurringSeriesRow,
+            BaseReferences<
+              _$FocusDatabase,
+              $RecurringSeriesEntriesTable,
+              RecurringSeriesRow
+            >,
+          ),
+          RecurringSeriesRow,
+          PrefetchHooks Function()
+        > {
+  $$RecurringSeriesEntriesTableTableManager(
+    _$FocusDatabase db,
+    $RecurringSeriesEntriesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecurringSeriesEntriesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$RecurringSeriesEntriesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$RecurringSeriesEntriesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> seriesId = const Value.absent(),
+                Value<String> templateJson = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RecurringSeriesEntriesCompanion(
+                seriesId: seriesId,
+                templateJson: templateJson,
+                enabled: enabled,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String seriesId,
+                required String templateJson,
+                Value<bool> enabled = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RecurringSeriesEntriesCompanion.insert(
+                seriesId: seriesId,
+                templateJson: templateJson,
+                enabled: enabled,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RecurringSeriesEntriesTable, RecurringSeriesRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$FocusDatabase,
+                    $RecurringSeriesEntriesTable,
+                    RecurringSeriesRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RecurringSeriesEntriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$FocusDatabase,
+      $RecurringSeriesEntriesTable,
+      RecurringSeriesRow,
+      $$RecurringSeriesEntriesTableFilterComposer,
+      $$RecurringSeriesEntriesTableOrderingComposer,
+      $$RecurringSeriesEntriesTableAnnotationComposer,
+      $$RecurringSeriesEntriesTableCreateCompanionBuilder,
+      $$RecurringSeriesEntriesTableUpdateCompanionBuilder,
+      (
+        RecurringSeriesRow,
+        BaseReferences<
+          _$FocusDatabase,
+          $RecurringSeriesEntriesTable,
+          RecurringSeriesRow
+        >,
+      ),
+      RecurringSeriesRow,
+      PrefetchHooks Function()
+    >;
+typedef $$RecurrenceExceptionsTableCreateCompanionBuilder =
+    RecurrenceExceptionsCompanion Function({
+      required String seriesId,
+      required String occurrenceKey,
+      Value<String?> templateJson,
+      Value<int> rowid,
+    });
+typedef $$RecurrenceExceptionsTableUpdateCompanionBuilder =
+    RecurrenceExceptionsCompanion Function({
+      Value<String> seriesId,
+      Value<String> occurrenceKey,
+      Value<String?> templateJson,
+      Value<int> rowid,
+    });
+
+class $$RecurrenceExceptionsTableFilterComposer
+    extends Composer<_$FocusDatabase, $RecurrenceExceptionsTable> {
+  $$RecurrenceExceptionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get occurrenceKey => $composableBuilder(
+    column: $table.occurrenceKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get templateJson => $composableBuilder(
+    column: $table.templateJson,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RecurrenceExceptionsTableOrderingComposer
+    extends Composer<_$FocusDatabase, $RecurrenceExceptionsTable> {
+  $$RecurrenceExceptionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get occurrenceKey => $composableBuilder(
+    column: $table.occurrenceKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get templateJson => $composableBuilder(
+    column: $table.templateJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RecurrenceExceptionsTableAnnotationComposer
+    extends Composer<_$FocusDatabase, $RecurrenceExceptionsTable> {
+  $$RecurrenceExceptionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get seriesId =>
+      $composableBuilder(column: $table.seriesId, builder: (column) => column);
+
+  GeneratedColumn<String> get occurrenceKey => $composableBuilder(
+    column: $table.occurrenceKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get templateJson => $composableBuilder(
+    column: $table.templateJson,
+    builder: (column) => column,
+  );
+}
+
+class $$RecurrenceExceptionsTableTableManager
+    extends
+        RootTableManager<
+          _$FocusDatabase,
+          $RecurrenceExceptionsTable,
+          RecurrenceExceptionRow,
+          $$RecurrenceExceptionsTableFilterComposer,
+          $$RecurrenceExceptionsTableOrderingComposer,
+          $$RecurrenceExceptionsTableAnnotationComposer,
+          $$RecurrenceExceptionsTableCreateCompanionBuilder,
+          $$RecurrenceExceptionsTableUpdateCompanionBuilder,
+          (
+            RecurrenceExceptionRow,
+            BaseReferences<
+              _$FocusDatabase,
+              $RecurrenceExceptionsTable,
+              RecurrenceExceptionRow
+            >,
+          ),
+          RecurrenceExceptionRow,
+          PrefetchHooks Function()
+        > {
+  $$RecurrenceExceptionsTableTableManager(
+    _$FocusDatabase db,
+    $RecurrenceExceptionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecurrenceExceptionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RecurrenceExceptionsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$RecurrenceExceptionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> seriesId = const Value.absent(),
+                Value<String> occurrenceKey = const Value.absent(),
+                Value<String?> templateJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RecurrenceExceptionsCompanion(
+                seriesId: seriesId,
+                occurrenceKey: occurrenceKey,
+                templateJson: templateJson,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String seriesId,
+                required String occurrenceKey,
+                Value<String?> templateJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RecurrenceExceptionsCompanion.insert(
+                seriesId: seriesId,
+                occurrenceKey: occurrenceKey,
+                templateJson: templateJson,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $RecurrenceExceptionsTable,
+                    RecurrenceExceptionRow
+                  >(table),
+                  BaseReferences<
+                    _$FocusDatabase,
+                    $RecurrenceExceptionsTable,
+                    RecurrenceExceptionRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RecurrenceExceptionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$FocusDatabase,
+      $RecurrenceExceptionsTable,
+      RecurrenceExceptionRow,
+      $$RecurrenceExceptionsTableFilterComposer,
+      $$RecurrenceExceptionsTableOrderingComposer,
+      $$RecurrenceExceptionsTableAnnotationComposer,
+      $$RecurrenceExceptionsTableCreateCompanionBuilder,
+      $$RecurrenceExceptionsTableUpdateCompanionBuilder,
+      (
+        RecurrenceExceptionRow,
+        BaseReferences<
+          _$FocusDatabase,
+          $RecurrenceExceptionsTable,
+          RecurrenceExceptionRow
+        >,
+      ),
+      RecurrenceExceptionRow,
+      PrefetchHooks Function()
+    >;
 
 class $FocusDatabaseManager {
   final _$FocusDatabase _db;
@@ -5392,4 +6345,11 @@ class $FocusDatabaseManager {
       $$SchedulesTableTableManager(_db, _db.schedules);
   $$PresetsTableTableManager get presets =>
       $$PresetsTableTableManager(_db, _db.presets);
+  $$RecurringSeriesEntriesTableTableManager get recurringSeriesEntries =>
+      $$RecurringSeriesEntriesTableTableManager(
+        _db,
+        _db.recurringSeriesEntries,
+      );
+  $$RecurrenceExceptionsTableTableManager get recurrenceExceptions =>
+      $$RecurrenceExceptionsTableTableManager(_db, _db.recurrenceExceptions);
 }

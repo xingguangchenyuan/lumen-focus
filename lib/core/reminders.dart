@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:app_settings/app_settings.dart' as platform_settings;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart'
+    show Locale, WidgetsBinding, basicLocaleListResolution;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -13,7 +15,18 @@ import 'package:timezone/timezone.dart' as tz;
 import '../app/settings.dart';
 import '../data/models.dart';
 import '../data/recurrence.dart' show TaskRecurrence;
+import '../l10n/generated/app_localizations.dart';
 import 'foreground_timer.dart';
+import 'recurring_reminders.dart';
+
+/// Matches MaterialApp's locale resolution for notifications and native views.
+String resolveReminderLocale({
+  required String? savedLocale,
+  required List<Locale> systemLocales,
+}) => basicLocaleListResolution(
+  savedLocale == null ? systemLocales : [Locale(savedLocale)],
+  AppLocalizations.supportedLocales,
+).languageCode;
 
 @immutable
 class ReminderPermissions {
@@ -53,6 +66,8 @@ class ReminderIntent {
   const ReminderIntent({
     required this.kind,
     this.taskId,
+    this.seriesId,
+    this.occurrenceKey,
     this.sessionId,
     this.revision,
     this.sourceRevision,
@@ -61,7 +76,7 @@ class ReminderIntent {
     this.origin = ReminderIntentOrigin.unknown,
   });
   final ReminderIntentKind kind;
-  final String? taskId, sessionId;
+  final String? taskId, seriesId, occurrenceKey, sessionId;
   final int? revision, sourceRevision, notificationId;
   final DateTime? deadline;
   final ReminderIntentOrigin origin;
@@ -325,6 +340,8 @@ ReminderIntent? _decodeNotificationIntent(NotificationResponse response) {
     return ReminderIntent(
       kind: ReminderIntentKind.values.byName(action),
       taskId: data['taskId'] as String?,
+      seriesId: data['seriesId'] as String?,
+      occurrenceKey: data['occurrenceKey'] as String?,
       sessionId: data['sessionId'] as String?,
       revision: data['revision'] as int?,
       sourceRevision: data['sourceRevision'] as int?,
@@ -364,6 +381,7 @@ class ReminderService {
     ForegroundTimerPort? foreground,
     this._displayMode,
     ReminderStateStore? store,
+    RecurringReminderPlatform? recurringPlatform,
   }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
        _locale = locale ?? (() => 'en'),
        _alertSound = alertSound ?? (() => 'bell'),
@@ -371,6 +389,8 @@ class ReminderService {
        _now = clock ?? DateTime.now,
        _platformOverride = platform,
        _foregroundOverride = foreground,
+       _recurring =
+           recurringPlatform ?? const AndroidRecurringReminderPlatform(),
        _store = store ?? PreferencesReminderStateStore();
 
   final FlutterLocalNotificationsPlugin _plugin;
@@ -381,6 +401,7 @@ class ReminderService {
   final ForegroundTimerPort? _foregroundOverride;
   final String Function()? _displayMode;
   final ReminderStateStore _store;
+  final RecurringReminderPlatform _recurring;
   TimerNotificationPlatform? _platformCache;
   ForegroundTimerPort? _foregroundCache;
   TimerNotificationPlatform get _platform => _platformCache ??=
@@ -388,8 +409,12 @@ class ReminderService {
   ForegroundTimerPort get _foreground {
     final cached = _foregroundCache;
     if (cached != null) return cached;
-    final port = _foregroundOverride ??
-        ForegroundTimer(onAction: _onForegroundAction, displayMode: _displayMode);
+    final port =
+        _foregroundOverride ??
+        ForegroundTimer(
+          onAction: _onForegroundAction,
+          displayMode: _displayMode,
+        );
     port.setActionHandler(_onForegroundAction);
     return _foregroundCache = port;
   }
@@ -1232,10 +1257,33 @@ class ReminderService {
   Future<void> syncPlans({
     required List<FocusTask> tasks,
     required List<FocusSchedule> schedules,
+    List<FocusTask> recurringTemplates = const [],
+    Map<String, Set<String>> excludedOccurrences = const {},
+    Set<String> disabledSeries = const {},
   }) => _serialize(() async {
     await initialize();
     if (!_isSupportedPlatform) return;
     _setPermissions(await _platform.permissions());
+    var nativeRecurring = _recurring.supported;
+    if (nativeRecurring) {
+      try {
+        await _recurring.sync(
+          rules: buildRecurringReminderRules(
+            tasks: tasks,
+            recurringTemplates: recurringTemplates,
+            excludedOccurrences: excludedOccurrences,
+            disabledSeries: disabledSeries,
+            body: _text('Task reminder', '任务提醒'),
+          ),
+          enabled: _permissions.notifications == true,
+        );
+      } on Object catch (error) {
+        // A missing/broken native bridge must not silently remove every
+        // recurring reminder. Fall back to the plugin's dated one-shot path.
+        nativeRecurring = false;
+        _reportFailure('recurring-rules-sync', error);
+      }
+    }
     final prefs = await SharedPreferences.getInstance();
     final owned = await _store.transaction<Map<String, dynamic>>((journal) {
       _ensureJournal(journal);
@@ -1253,6 +1301,9 @@ class ReminderService {
     final validOneShots = <String, DateTime>{};
     for (final task in tasks) {
       if (task.isCompleted || task.reminderAt == null) continue;
+      // Android owns the series, including future and skipped civil dates.
+      // Do not also schedule materialized rows through the one-shot plugin.
+      if (nativeRecurring && task.recurrence.trim().isNotEmpty) continue;
       final first = task.reminderAt!;
       final recurrence = task.recurrence.trim().toLowerCase();
       // R2 creates independent dated instances. A native repeat would compute
@@ -1639,7 +1690,10 @@ class _PlanNotice {
 
 final remindersProvider = Provider<ReminderService>((ref) {
   final service = ReminderService(
-    locale: () => ref.read(settingsProvider).locale ?? 'en',
+    locale: () => resolveReminderLocale(
+      savedLocale: ref.read(settingsProvider).locale,
+      systemLocales: WidgetsBinding.instance.platformDispatcher.locales,
+    ),
     alertSound: () => ref.read(settingsProvider).alertSound,
     vibration: () => ref.read(settingsProvider).vibration,
     displayMode: () => ref.read(settingsProvider).androidTimerDisplay.name,

@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen_focus/app/settings.dart';
@@ -55,6 +56,67 @@ void main() {
     });
     return (container, reminders, repository);
   }
+
+  testWidgets(
+    'a second tap during the step animation cannot skip the wallpaper step',
+    (tester) async {
+      smallViewport(tester);
+      final (container, _, _) = await setup();
+      await tester.pumpWidget(testApp(container, const OnboardingPage()));
+      await tester.pumpAndSettle();
+      expect(find.text('Time to focus.\nSpace to breathe.'), findsOneWidget);
+
+      // Two taps inside one animation window, exactly as a fast double tap.
+      await tester.tap(find.text('Continue'));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(find.text('Continue'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Find your focus view'), findsOneWidget);
+      expect(find.text('Start with a small goal'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'the system back gesture returns to the previous step before leaving',
+    (tester) async {
+      smallViewport(tester);
+      final (container, _, _) = await setup();
+      await tester.pumpWidget(testApp(container, const OnboardingPage()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('Find your focus view'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Time to focus.\nSpace to breathe.'), findsOneWidget);
+      expect(container.read(settingsProvider).onboarded, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'finishing onboarding stores the top capsule as the chosen background display',
+    (tester) async {
+      smallViewport(tester);
+      final (container, _, repository) = await setup();
+      await tester.pumpWidget(testApp(container, const OnboardingPage()));
+      await tester.pumpAndSettle();
+      for (var step = 0; step < 3; step++) {
+        await tester.tap(find.text('Skip'));
+        await tester.pumpAndSettle();
+      }
+      final settings = container.read(settingsProvider);
+      expect(settings.onboarded, isTrue);
+      expect(settings.androidTimerDisplay, AndroidTimerDisplayMode.capsule);
+      expect(settings.androidTimerDisplayChosen, isTrue);
+      expect(repository.savedGoals, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets(
     'each onboarding step can be skipped without notification prompts or a goal',

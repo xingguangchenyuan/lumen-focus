@@ -2195,13 +2195,13 @@ abstract class AppLocalizations {
   /// No description provided for @glassOpacityTitle.
   ///
   /// In en, this message translates to:
-  /// **'Panel transparency'**
+  /// **'Panel opacity'**
   String get glassOpacityTitle;
 
   /// No description provided for @glassOpacityHint.
   ///
   /// In en, this message translates to:
-  /// **'Adjust how solid the frosted panels look. 100% is the default.'**
+  /// **'Lower values reveal more wallpaper; 100% is solid. The preview matches the actual cards.'**
   String get glassOpacityHint;
 
   /// No description provided for @updateCheckRow.

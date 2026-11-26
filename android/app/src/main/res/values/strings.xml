@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Lumen Focus</string>
+    <string name="recurring_reminder_channel_name">Focus plans</string>
+    <string name="recurring_reminder_channel_description">Scheduled focus reminders</string>
 </resources>

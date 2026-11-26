@@ -10,6 +10,8 @@ class FocusSnapshot {
     required this.goals,
     required this.schedules,
     required this.presets,
+    this.recurringSeries = const <RecurringSeries>[],
+    this.recurrenceExceptions = const <RecurrenceException>[],
   });
 
   final List<FocusTask> tasks;
@@ -18,6 +20,8 @@ class FocusSnapshot {
   final List<FocusGoal> goals;
   final List<FocusSchedule> schedules;
   final List<TimerPreset> presets;
+  final List<RecurringSeries> recurringSeries;
+  final List<RecurrenceException> recurrenceExceptions;
 
   Map<String, dynamic> toJson() => {
     'version': 2,
@@ -27,6 +31,10 @@ class FocusSnapshot {
     'goals': goals.map((value) => value.toJson()).toList(),
     'schedules': schedules.map((value) => value.toJson()).toList(),
     'presets': presets.map((value) => value.toJson()).toList(),
+    'recurringSeries': recurringSeries.map((value) => value.toJson()).toList(),
+    'recurrenceExceptions': recurrenceExceptions
+        .map((value) => value.toJson())
+        .toList(),
   };
 
   factory FocusSnapshot.fromJson(Map<String, dynamic> json) {
@@ -55,6 +63,18 @@ class FocusSnapshot {
         (item) => item.id,
       ),
       presets: _read(json, 'presets', TimerPreset.fromJson, (item) => item.id),
+      recurringSeries: _readOptional(
+        json,
+        'recurringSeries',
+        RecurringSeries.fromJson,
+        (item) => item.seriesId,
+      ),
+      recurrenceExceptions: _readOptional(
+        json,
+        'recurrenceExceptions',
+        RecurrenceException.fromJson,
+        (item) => '${item.seriesId}\u0000${item.occurrenceKey}',
+      ),
     );
     snapshot._validate();
     return snapshot;
@@ -75,7 +95,9 @@ class FocusSnapshot {
       try {
         final value = decode(row as Map<String, dynamic>);
         final id = idOf(value);
-        if (id.trim().isEmpty || id.length > 160 || !ids.add(id)) {
+        if (id.trim().isEmpty ||
+            id.length > (section == 'recurrenceExceptions' ? 171 : 160) ||
+            !ids.add(id)) {
           throw const FormatException('Invalid ID');
         }
         return value;
@@ -85,8 +107,42 @@ class FocusSnapshot {
     }).toList();
   }
 
+  static List<T> _readOptional<T>(
+    Map<String, dynamic> json,
+    String section,
+    T Function(Map<String, dynamic>) decode,
+    String Function(T) idOf,
+  ) {
+    if (!json.containsKey(section)) return const [];
+    return _read(json, section, decode, idOf);
+  }
+
   void _validate() {
     validateTasks(tasks);
+    final seriesIds = <String>{};
+    for (final series in recurringSeries) {
+      if (series.seriesId.trim().isEmpty ||
+          series.seriesId.length > 160 ||
+          !seriesIds.add(series.seriesId) ||
+          series.template.seriesId != null &&
+              series.template.seriesId != series.seriesId) {
+        throw const FormatException('Invalid recurring series');
+      }
+      validateTasks([series.template]);
+      for (final date in series.excludedDates) {
+        if (!_isCivilDate(date)) {
+          throw const FormatException('Invalid recurring series date');
+        }
+      }
+    }
+    for (final exception in recurrenceExceptions) {
+      if (exception.seriesId.trim().isEmpty ||
+          exception.seriesId.length > 160 ||
+          !_isCivilDate(exception.occurrenceKey)) {
+        throw const FormatException('Invalid recurrence exception');
+      }
+      if (exception.template != null) validateTasks([exception.template!]);
+    }
     for (final project in projects) {
       if (project.name.trim().isEmpty ||
           project.name.length > 1000 ||
@@ -131,6 +187,12 @@ class FocusSnapshot {
       }
     }
   }
+}
+
+bool _isCivilDate(String value) {
+  if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
+  final parsed = DateTime.tryParse(value);
+  return parsed != null && parsed.toIso8601String().substring(0, 10) == value;
 }
 
 /// Shared by import/export and repository writes. Missing historical parents are

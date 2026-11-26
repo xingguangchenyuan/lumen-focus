@@ -31,6 +31,46 @@ class FocusRepository {
       .watch()
       .map((rows) => rows.map(_preset).toList());
 
+  Stream<List<RecurrenceException>> watchRecurrenceExceptions() => database
+      .select(database.recurrenceExceptions)
+      .watch()
+      .map((rows) => rows.map(_recurrenceException).toList());
+
+  Stream<List<RecurringSeries>> watchRecurringSeries() {
+    final series = database.recurringSeriesEntries;
+    final exceptions = database.recurrenceExceptions;
+    return database
+        .select(series)
+        .join([
+          leftOuterJoin(
+            exceptions,
+            exceptions.seriesId.equalsExp(series.seriesId),
+          ),
+        ])
+        .watch()
+        .map((rows) {
+          final byId = <String, RecurringSeriesRow>{};
+          final excluded = <String, List<String>>{};
+          for (final row in rows) {
+            final value = row.readTable(series);
+            byId[value.seriesId] = value;
+            final exception = row.readTableOrNull(exceptions);
+            if (exception != null) {
+              excluded
+                  .putIfAbsent(value.seriesId, () => <String>[])
+                  .add(exception.occurrenceKey);
+            }
+          }
+          return [
+            for (final value in byId.values)
+              _recurringSeries(
+                value,
+                excluded[value.seriesId] ?? const <String>[],
+              ),
+          ];
+        });
+  }
+
   SimpleSelectStatement<Tasks, TaskRow> _taskQuery() =>
       database.select(database.tasks)..orderBy([
         (task) => OrderingTerm.asc(task.sortOrder),
@@ -55,56 +95,258 @@ class FocusRepository {
     database.sessions,
   )..where((row) => row.id.equals(id))).getSingleOrNull();
 
+  /// A direct task read for callers that cannot wait for the task stream.
+  Future<FocusTask?> findTask(String id) async {
+    final row = await _findTask(id);
+    return row == null ? null : _task(row);
+  }
+
+  Future<TaskRow?> _findOccurrence(String seriesId, String occurrenceKey) =>
+      (database.select(database.tasks)..where(
+            (row) =>
+                row.seriesId.equals(seriesId) &
+                row.occurrenceKey.equals(occurrenceKey),
+          ))
+          .getSingleOrNull();
+
+  Future<RecurringSeriesRow?> _findSeries(String seriesId) => (database.select(
+    database.recurringSeriesEntries,
+  )..where((row) => row.seriesId.equals(seriesId))).getSingleOrNull();
+
+  Future<RecurrenceExceptionRow?> _findException(
+    String seriesId,
+    String occurrenceKey,
+  ) =>
+      (database.select(database.recurrenceExceptions)..where(
+            (row) =>
+                row.seriesId.equals(seriesId) &
+                row.occurrenceKey.equals(occurrenceKey),
+          ))
+          .getSingleOrNull();
+
+  String? _seriesIdFor(FocusTask task) {
+    if (task.seriesId != null) return task.seriesId;
+    return task.recurrence.trim().isEmpty ? null : task.id;
+  }
+
+  String? _occurrenceKeyFor(FocusTask task) {
+    if (_seriesIdFor(task) == null) return null;
+    return task.occurrenceKey ?? _civilKey(task.dueAt ?? task.createdAt);
+  }
+
+  FocusTask _seriesTemplateTask(FocusTask task, String seriesId) =>
+      task.copyWith(
+        seriesId: seriesId,
+        occurrenceKey:
+            _occurrenceKeyFor(task) ?? _civilKey(task.dueAt ?? task.createdAt),
+        isCompleted: false,
+        completedAt: null,
+        completedPomodoros: 0,
+        generatedFromTaskId: null,
+        generatedFingerprint: null,
+      );
+
+  Future<void> _saveSeriesTemplate(
+    FocusTask task, {
+    bool onlyIfAbsent = false,
+    FocusTask? previous,
+  }) async {
+    final seriesId = _seriesIdFor(task);
+    if (seriesId == null) return;
+    final existing = await _findSeries(seriesId);
+    if (onlyIfAbsent && existing != null) return;
+    var template = _seriesTemplateTask(task, seriesId);
+    if (existing != null && previous != null) {
+      final saved = FocusTask.fromJson(
+        jsonDecode(existing.templateJson) as Map<String, dynamic>,
+      );
+      template = template.copyWith(
+        recurrence: task.recurrence == previous.recurrence
+            ? saved.recurrence
+            : task.recurrence,
+        dueAt: task.dueAt == previous.dueAt ? saved.dueAt : task.dueAt,
+        reminderAt: task.reminderAt == previous.reminderAt
+            ? saved.reminderAt
+            : task.reminderAt,
+      );
+    }
+    await database
+        .into(database.recurringSeriesEntries)
+        .insertOnConflictUpdate(
+          RecurringSeriesEntriesCompanion.insert(
+            seriesId: seriesId,
+            templateJson: _templateJson(template),
+            enabled: Value(template.recurrence.trim().isNotEmpty),
+          ),
+        );
+  }
+
+  Future<void> _removeRecurrenceException(FocusTask task) async {
+    final seriesId = _seriesIdFor(task),
+        occurrenceKey = _occurrenceKeyFor(task);
+    if (seriesId == null || occurrenceKey == null) return;
+    await (database.delete(database.recurrenceExceptions)..where(
+          (row) =>
+              row.seriesId.equals(seriesId) &
+              row.occurrenceKey.equals(occurrenceKey),
+        ))
+        .go();
+  }
+
+  Future<void> _addRecurrenceException(FocusTask task) async {
+    final seriesId = _seriesIdFor(task),
+        occurrenceKey = _occurrenceKeyFor(task);
+    if (seriesId == null || occurrenceKey == null) return;
+    final template = _seriesTemplateTask(task, seriesId);
+    await database
+        .into(database.recurrenceExceptions)
+        .insertOnConflictUpdate(
+          RecurrenceExceptionsCompanion.insert(
+            seriesId: seriesId,
+            occurrenceKey: occurrenceKey,
+            templateJson: Value(_templateJson(template)),
+          ),
+        );
+  }
+
+  Future<bool> _isRecurrenceException(
+    String seriesId,
+    String occurrenceKey,
+  ) async => await _findException(seriesId, occurrenceKey) != null;
+
+  Future<void> _syncMissingSeriesRows() async {
+    final existing = {
+      for (final row
+          in await database.select(database.recurringSeriesEntries).get())
+        row.seriesId,
+    };
+    final candidates = <String, FocusTask>{};
+    for (final row in await _taskQuery().get()) {
+      final task = _task(row);
+      final seriesId = _seriesIdFor(task);
+      if (seriesId == null || existing.contains(seriesId)) continue;
+      final previous = candidates[seriesId];
+      if (previous == null ||
+          _taskOccurrenceDay(task).isAfter(_taskOccurrenceDay(previous)) ||
+          (_taskOccurrenceDay(task)
+                  .isAtSameMomentAs(_taskOccurrenceDay(previous)) &&
+              task.createdAt.isAfter(previous.createdAt))) {
+        candidates[seriesId] = task;
+      }
+    }
+    for (final task in candidates.values) {
+      await _saveSeriesTemplate(task, onlyIfAbsent: true);
+    }
+  }
+
+  RecurringSeries _recurringSeries(
+    RecurringSeriesRow row,
+    List<String> excluded,
+  ) {
+    final decoded = jsonDecode(row.templateJson);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Invalid recurring series template');
+    }
+    return RecurringSeries(
+      seriesId: row.seriesId,
+      template: FocusTask.fromJson(decoded),
+      enabled: row.enabled,
+      excludedDates: List<String>.unmodifiable(excluded),
+    );
+  }
+
+  RecurrenceException _recurrenceException(RecurrenceExceptionRow row) {
+    final encoded = row.templateJson;
+    final template = encoded == null
+        ? null
+        : FocusTask.fromJson(jsonDecode(encoded) as Map<String, dynamic>);
+    return RecurrenceException(
+      seriesId: row.seriesId,
+      occurrenceKey: row.occurrenceKey,
+      template: template,
+    );
+  }
+
   Future<void> saveTask(FocusTask task) => saveTasks([task]);
 
-  Future<void> saveTasks(List<FocusTask> tasks) => database.transaction(
-    () async {
-      final before = {
-        for (final row in await _taskQuery().get()) row.id: _task(row),
-      };
-      final effective = <FocusTask>[];
-      for (final task in tasks) {
-        final old = before[task.id];
-        var value = old == null
-            ? task
-            : task.copyWith(
-                completedPomodoros: old.completedPomodoros,
-                isCompleted: old.isCompleted,
-                completedAt: old.completedAt,
-                seriesId: old.seriesId ?? task.seriesId,
-                occurrenceKey: old.occurrenceKey ?? task.occurrenceKey,
-                generatedFromTaskId:
-                    old.generatedFromTaskId ?? task.generatedFromTaskId,
-                generatedFingerprint: old.generatedFingerprint,
-              );
-        // Once an instance is edited, keep the conservative touched marker even
-        // if its text is later changed back to the original text.
-        if (value.generatedFromTaskId != null &&
-            (old == null ||
-                _generationFingerprint(value) != _generationFingerprint(old))) {
-          value = value.copyWith(generatedFingerprint: null);
-        }
-        before[value.id] = value;
-        effective.add(value);
+  Future<void> saveTasks(
+    List<FocusTask> tasks,
+  ) => database.transaction(() async {
+    final before = {
+      for (final row in await _taskQuery().get()) row.id: _task(row),
+    };
+    final previousById = Map<String, FocusTask>.of(before);
+    final effective = <FocusTask>[];
+    for (final task in tasks) {
+      final old = before[task.id];
+      var value = old == null
+          ? task
+          : task.copyWith(
+              completedPomodoros: old.completedPomodoros,
+              isCompleted: old.isCompleted,
+              completedAt: old.completedAt,
+              seriesId: old.seriesId ?? task.seriesId,
+              occurrenceKey: old.occurrenceKey ?? task.occurrenceKey,
+              generatedFromTaskId:
+                  old.generatedFromTaskId ?? task.generatedFromTaskId,
+              generatedFingerprint: old.generatedFingerprint,
+            );
+      // Once an instance is edited, keep the conservative touched marker even
+      // if its text is later changed back to the original text.
+      if (value.generatedFromTaskId != null &&
+          (old == null ||
+              _generationFingerprint(value) != _generationFingerprint(old))) {
+        value = value.copyWith(generatedFingerprint: null);
       }
-      validateTasks(before.values);
-      for (final value in effective) {
-        await database
-            .into(database.tasks)
-            .insertOnConflictUpdate(_taskValues(value));
-        if (value.parentId != null) await _markTaskTouched(value.parentId!);
+      before[value.id] = value;
+      effective.add(value);
+    }
+    validateTasks(before.values);
+    for (final value in effective) {
+      await database
+          .into(database.tasks)
+          .insertOnConflictUpdate(_taskValues(value));
+      if (_seriesIdFor(value) != null) {
+        final seriesId = _seriesIdFor(value)!;
+        final occurrenceKey = _occurrenceKeyFor(value)!;
+        final restoring = await _findException(seriesId, occurrenceKey) != null;
+        await _saveSeriesTemplate(
+          value,
+          onlyIfAbsent: restoring,
+          previous: previousById[value.id],
+        );
+        await _removeRecurrenceException(value);
+      } else if (await _findSeries(value.id) != null) {
+        final identity = value.copyWith(
+          seriesId: value.id,
+          occurrenceKey:
+              value.occurrenceKey ?? _civilKey(value.dueAt ?? value.createdAt),
+        );
+        await _saveSeriesTemplate(identity);
+        await _removeRecurrenceException(identity);
       }
-    },
-  );
+      if (value.parentId != null) await _markTaskTouched(value.parentId!);
+    }
+  });
 
   Future<void> deleteTask(String id) => deleteTasks([id]);
 
-  Future<void> deleteTasks(List<String> ids) async {
+  Future<void> deleteTasks(List<String> ids) => database.transaction(() async {
     if (ids.isEmpty) return;
+    final selected = (await _taskQuery().get())
+        .where((row) => ids.contains(row.id))
+        .map(_task)
+        .toList();
+    for (final task in selected) {
+      if (_seriesIdFor(task) != null) {
+        await _saveSeriesTemplate(task, onlyIfAbsent: true);
+        await _addRecurrenceException(task);
+      }
+    }
     await (database.delete(
       database.tasks,
     )..where((row) => row.id.isIn(ids))).go();
-  }
+  });
 
   /// One transactional command owns recurrence creation and completion undo.
   /// Civil series/date identity is unique even under repeated concurrent calls.
@@ -112,6 +354,234 @@ class FocusRepository {
       database.transaction(
         () => _setTaskCompleted(id, completed, now ?? DateTime.now()),
       );
+
+  Future<FocusTask?> findTaskOccurrenceForDay(
+    String taskId,
+    DateTime day,
+  ) async {
+    final row = await _findTask(taskId);
+    if (row == null) return null;
+    final task = _task(row);
+    final seriesId = _seriesIdFor(task);
+    if (seriesId == null) return null;
+    final current = await _findOccurrence(seriesId, _civilKey(day.toLocal()));
+    return current == null ? null : _task(current);
+  }
+
+  /// Materializes an occurrence by stable series/date identity. Deleted dates
+  /// and disabled series return null; no task-row lookup is required.
+  Future<FocusTask?> ensureSeriesOccurrenceForDay(
+    String seriesId,
+    DateTime day,
+  ) => database.transaction(() async {
+    final occurrenceKey = _civilKey(day.toLocal());
+    if (await _isRecurrenceException(seriesId, occurrenceKey)) return null;
+    await _syncMissingSeriesRows();
+    // A legacy row for this civil day may not carry its series identity yet.
+    // Assign it before materializing, otherwise this day would get a second
+    // instance and violate the unique (series, occurrence) index.
+    await _assignMissingTaskIdentities();
+    final row = await _findSeries(seriesId);
+    if (row == null || !row.enabled) return null;
+    final existing = await _findOccurrence(seriesId, occurrenceKey);
+    if (existing != null) return _task(existing);
+    final decoded = jsonDecode(row.templateJson);
+    if (decoded is! Map<String, dynamic>) return null;
+    final template = FocusTask.fromJson(decoded);
+    final recurrence = template.recurrence.trim();
+    if (recurrence.isEmpty || !TaskRecurrence.occursOn(recurrence, day)) {
+      return null;
+    }
+    final start = _taskOccurrenceDay(template);
+    final target = _civilDay(day.toLocal());
+    if (target.isBefore(start)) return null;
+    var generated = template.copyWith(
+      id: newId(),
+      dueAt: _withTime(target, template.dueAt),
+      reminderAt: template.reminderAt == null
+          ? null
+          : _withTime(target, template.reminderAt),
+      isCompleted: false,
+      completedAt: null,
+      completedPomodoros: 0,
+      createdAt: day.toLocal(),
+      occurrenceKey: occurrenceKey,
+      generatedFromTaskId: template.id,
+      generatedFingerprint: null,
+    );
+    generated = generated.copyWith(
+      generatedFingerprint: _generationFingerprint(generated),
+    );
+    await database.into(database.tasks).insert(_taskValues(generated));
+    return generated;
+  });
+
+  /// Gives legacy rows their civil series identity without generating anything.
+  /// Callers that are about to materialize a day must run this first so the
+  /// existing row for that day is found instead of duplicated.
+  Future<void> _assignMissingTaskIdentities() async {
+    for (final row in await _taskQuery().get()) {
+      var task = _task(row);
+      final needsIdentity =
+          (task.seriesId == null && task.recurrence.trim().isNotEmpty) ||
+          (task.seriesId != null && task.occurrenceKey == null);
+      if (!needsIdentity) continue;
+      final occurrenceDay = _latestCivilDate([
+        task.createdAt,
+        task.dueAt,
+        task.completedAt,
+      ]);
+      task = task.copyWith(
+        seriesId: task.seriesId ?? task.id,
+        occurrenceKey: task.occurrenceKey ?? _civilKey(occurrenceDay),
+      );
+      await database
+          .into(database.tasks)
+          .insertOnConflictUpdate(_taskValues(task));
+    }
+  }
+
+  /// The instance of [taskId]'s series for [day], first materializing the day's
+  /// occurrence when the periodic rollover has not run yet.
+  Future<FocusTask?> ensureTaskOccurrenceForDay(
+    String taskId,
+    DateTime day,
+  ) async {
+    final row = await _findTask(taskId);
+    if (row == null) return null;
+    final task = _task(row);
+    final seriesId = _seriesIdFor(task);
+    if (seriesId == null) return null;
+    return ensureSeriesOccurrenceForDay(seriesId, day);
+  }
+
+  /// Materializes the next scheduled occurrence when a civil day changes.
+  /// Existing task/session rows remain the historical record for their day.
+  Future<void> rolloverRecurringTasks({DateTime? now}) => database.transaction(
+    () async {
+      final at = (now ?? DateTime.now()).toLocal();
+      final today = _civilDay(at);
+      final recentSessionStarts = <String, DateTime>{};
+      final countedSessions = await (database.select(
+        database.sessions,
+      )..where((row) => row.countedForTask.equals(true))).get();
+      for (final session in countedSessions) {
+        final taskId = session.taskId;
+        if (taskId == null) continue;
+        final startedAt = session.startedAtMicros == null
+            ? session.startedAt
+            : DateTime.fromMicrosecondsSinceEpoch(session.startedAtMicros!);
+        final previous = recentSessionStarts[taskId];
+        if (previous == null || startedAt.isAfter(previous)) {
+          recentSessionStarts[taskId] = startedAt;
+        }
+      }
+
+      final tasks = <String, FocusTask>{};
+      for (final row in await _taskQuery().get()) {
+        var task = _task(row);
+        final needsIdentity =
+            (task.seriesId == null && task.recurrence.trim().isNotEmpty) ||
+            (task.seriesId != null && task.occurrenceKey == null);
+        if (needsIdentity) {
+          final occurrenceDay = _latestCivilDate([
+            task.createdAt,
+            task.dueAt,
+            task.completedAt,
+            recentSessionStarts[task.id],
+          ]);
+          task = task.copyWith(
+            seriesId: task.seriesId ?? task.id,
+            occurrenceKey: task.occurrenceKey ?? _civilKey(occurrenceDay),
+          );
+          await database
+              .into(database.tasks)
+              .insertOnConflictUpdate(_taskValues(task));
+        }
+        tasks[task.id] = task;
+      }
+      await _syncMissingSeriesRows();
+      final seriesRows = await database
+          .select(database.recurringSeriesEntries)
+          .get();
+
+      for (final seriesRow in seriesRows) {
+        if (!seriesRow.enabled) continue;
+        final decoded = jsonDecode(seriesRow.templateJson);
+        if (decoded is! Map<String, dynamic>) continue;
+        final template = FocusTask.fromJson(decoded);
+        final recurrence = template.recurrence.trim();
+        if (recurrence.isEmpty) continue;
+        final members = tasks.values
+            .where((item) => _seriesIdFor(item) == seriesRow.seriesId)
+            .toList();
+        FocusTask? latest;
+        for (final member in members) {
+          if (latest == null ||
+              _taskOccurrenceDay(member).isAfter(_taskOccurrenceDay(latest))) {
+            latest = member;
+          }
+        }
+        final source = latest ?? template;
+        final occurrenceDay = _taskOccurrenceDay(source);
+        final dueDay = source.dueAt == null ? null : _civilDay(source.dueAt!);
+        if (latest != null &&
+            !latest.isCompleted &&
+            dueDay != null &&
+            dueDay.isAfter(today)) {
+          continue;
+        }
+
+        var from = today;
+        if (occurrenceDay.isAfter(from)) from = occurrenceDay;
+        if (latest?.isCompleted == true) {
+          final afterCompletedDay = DateTime(
+            occurrenceDay.year,
+            occurrenceDay.month,
+            occurrenceDay.day + 1,
+          );
+          if (afterCompletedDay.isAfter(from)) from = afterCompletedDay;
+          if (dueDay != null && dueDay.isAfter(from)) {
+            from = DateTime(dueDay.year, dueDay.month, dueDay.day + 1);
+          }
+        }
+        var next = TaskRecurrence.nextOccurrence(recurrence, from);
+        while (next != null &&
+            await _isRecurrenceException(seriesRow.seriesId, _civilKey(next))) {
+          next = TaskRecurrence.nextOccurrence(
+            recurrence,
+            DateTime(next.year, next.month, next.day + 1),
+          );
+        }
+        if (next == null) continue;
+        final occurrenceKey = _civilKey(next);
+        if (await _findOccurrence(seriesRow.seriesId, occurrenceKey) != null) {
+          continue;
+        }
+
+        var generated = template.copyWith(
+          id: newId(),
+          dueAt: _withTime(next, template.dueAt),
+          reminderAt: template.reminderAt == null
+              ? null
+              : _withTime(next, template.reminderAt),
+          isCompleted: false,
+          completedAt: null,
+          completedPomodoros: 0,
+          createdAt: at,
+          sortOrder: source.sortOrder + 1,
+          seriesId: seriesRow.seriesId,
+          occurrenceKey: occurrenceKey,
+          generatedFromTaskId: source.id,
+          generatedFingerprint: null,
+        );
+        generated = generated.copyWith(
+          generatedFingerprint: _generationFingerprint(generated),
+        );
+        await database.into(database.tasks).insert(_taskValues(generated));
+      }
+    },
+  );
 
   Future<void> _setTaskCompleted(String id, bool completed, DateTime at) async {
     final row = await _findTask(id);
@@ -147,6 +617,9 @@ class FocusRepository {
         seriesId: task.seriesId ?? task.id,
         occurrenceKey: task.occurrenceKey ?? _civilKey(task.dueAt ?? now),
       );
+      await _saveSeriesTemplate(task, onlyIfAbsent: true);
+    } else if (task.seriesId != null) {
+      await _saveSeriesTemplate(task, onlyIfAbsent: true);
     }
     task = task.copyWith(
       isCompleted: true,
@@ -159,6 +632,11 @@ class FocusRepository {
         .into(database.tasks)
         .insertOnConflictUpdate(_taskValues(task));
     if (recurrence.isEmpty) return;
+    final series = await _findSeries(task.seriesId!);
+    if (series?.enabled != true) return;
+    final rule = _recurringSeries(series!, const <String>[]).template;
+    final ruleRecurrence = rule.recurrence.trim();
+    if (ruleRecurrence.isEmpty) return;
 
     final instanceDay = task.occurrenceKey == null
         ? _civilDay(task.dueAt ?? now)
@@ -167,10 +645,17 @@ class FocusRepository {
     final dueDay = _civilDay(task.dueAt ?? instanceDay);
     var base = instanceDay.isAfter(today) ? instanceDay : today;
     if (dueDay.isAfter(base)) base = dueDay;
-    final next = TaskRecurrence.nextOccurrence(
-      recurrence,
+    var next = TaskRecurrence.nextOccurrence(
+      ruleRecurrence,
       DateTime(base.year, base.month, base.day + 1),
     );
+    while (next != null &&
+        await _isRecurrenceException(task.seriesId!, _civilKey(next))) {
+      next = TaskRecurrence.nextOccurrence(
+        ruleRecurrence,
+        DateTime(next.year, next.month, next.day + 1),
+      );
+    }
     if (next == null) return;
     final occurrence = _civilKey(next);
     final existing =
@@ -181,13 +666,13 @@ class FocusRepository {
             ))
             .getSingleOrNull();
     if (existing != null) return; // Retain and reuse an edited / used instance.
-    var generated = task.copyWith(
+    var generated = rule.copyWith(
       id: newId(),
-      dueAt: _withTime(next, task.dueAt),
+      dueAt: _withTime(next, rule.dueAt),
       // A missing reminder stays missing. Deadline defaults are separate.
-      reminderAt: task.reminderAt == null
+      reminderAt: rule.reminderAt == null
           ? null
-          : _withTime(next, task.reminderAt),
+          : _withTime(next, rule.reminderAt),
       isCompleted: false,
       completedAt: null,
       completedPomodoros: 0,
@@ -394,13 +879,58 @@ class FocusRepository {
     ),
   );
 
-  Future<({List<FocusTask> tasks, List<FocusSchedule> schedules})>
-  readPlanState() => database.transaction(
-    () async => (
+  Future<List<RecurringSeries>> _readRecurringSeries() async {
+    await _syncMissingSeriesRows();
+    final seriesRows = await database
+        .select(database.recurringSeriesEntries)
+        .get();
+    final exceptionRows = await database
+        .select(database.recurrenceExceptions)
+        .get();
+    final bySeries = <String, List<String>>{};
+    for (final row in exceptionRows) {
+      bySeries
+          .putIfAbsent(row.seriesId, () => <String>[])
+          .add(row.occurrenceKey);
+    }
+    return [
+      for (final row in seriesRows)
+        _recurringSeries(row, bySeries[row.seriesId] ?? const <String>[]),
+    ];
+  }
+
+  Future<
+    ({
+      List<FocusTask> tasks,
+      List<FocusSchedule> schedules,
+      List<RecurringSeries> recurringSeries,
+      List<RecurrenceException> recurrenceExceptions,
+    })
+  >
+  readPlanState() => database.transaction(() async {
+    await _syncMissingSeriesRows();
+    final seriesRows = await database
+        .select(database.recurringSeriesEntries)
+        .get();
+    final exceptionRows = await database
+        .select(database.recurrenceExceptions)
+        .get();
+    final bySeries = <String, List<String>>{};
+    for (final row in exceptionRows) {
+      bySeries
+          .putIfAbsent(row.seriesId, () => <String>[])
+          .add(row.occurrenceKey);
+    }
+    return (
       tasks: (await _taskQuery().get()).map(_task).toList(),
       schedules: (await _scheduleQuery().get()).map(_schedule).toList(),
-    ),
-  );
+      recurringSeries: [
+        for (final row in seriesRows)
+          _recurringSeries(row, bySeries[row.seriesId] ?? const <String>[]),
+      ],
+      recurrenceExceptions: exceptionRows.map(_recurrenceException).toList(),
+    );
+  });
 
   Future<Map<String, dynamic>> exportSnapshot() =>
       database.transaction(() async {
@@ -415,6 +945,11 @@ class FocusRepository {
           presets: (await database.select(database.presets).get())
               .map(_preset)
               .toList(),
+          recurringSeries: await _readRecurringSeries(),
+          recurrenceExceptions:
+              (await database.select(database.recurrenceExceptions).get())
+                  .map(_recurrenceException)
+                  .toList(),
         ).toJson();
         validateSnapshot(snapshot);
         return snapshot;
@@ -443,6 +978,14 @@ class FocusRepository {
           snapshot.schedules.map(_scheduleValues),
         );
         batch.insertAll(database.presets, snapshot.presets.map(_presetValues));
+        batch.insertAll(
+          database.recurringSeriesEntries,
+          snapshot.recurringSeries.map(_recurringSeriesValues),
+        );
+        batch.insertAll(
+          database.recurrenceExceptions,
+          snapshot.recurrenceExceptions.map(_recurrenceExceptionValues),
+        );
       });
     });
   }
@@ -453,6 +996,8 @@ class FocusRepository {
     await database.delete(database.sessions).go();
     await database.delete(database.schedules).go();
     await database.delete(database.goals).go();
+    await database.delete(database.recurrenceExceptions).go();
+    await database.delete(database.recurringSeriesEntries).go();
     await database.delete(database.tasks).go();
     await database.delete(database.projects).go();
     await database.delete(database.presets).go();
@@ -501,6 +1046,24 @@ TasksCompanion _taskValues(FocusTask task) => TasksCompanion.insert(
   occurrenceKey: Value(task.occurrenceKey),
   generatedFromTaskId: Value(task.generatedFromTaskId),
   generatedFingerprint: Value(task.generatedFingerprint),
+);
+
+RecurringSeriesEntriesCompanion _recurringSeriesValues(
+  RecurringSeries series,
+) => RecurringSeriesEntriesCompanion.insert(
+  seriesId: series.seriesId,
+  templateJson: _templateJson(series.template),
+  enabled: Value(series.enabled),
+);
+
+RecurrenceExceptionsCompanion _recurrenceExceptionValues(
+  RecurrenceException exception,
+) => RecurrenceExceptionsCompanion.insert(
+  seriesId: exception.seriesId,
+  occurrenceKey: exception.occurrenceKey,
+  templateJson: Value(
+    exception.template == null ? null : _templateJson(exception.template!),
+  ),
 );
 
 FocusProject _project(ProjectRow row) => FocusProject(
@@ -625,6 +1188,35 @@ PresetsCompanion _presetValues(TimerPreset preset) => PresetsCompanion.insert(
 
 DateTime _civilDay(DateTime value) =>
     DateTime(value.year, value.month, value.day);
+
+DateTime _latestCivilDate(Iterable<DateTime?> values) {
+  DateTime? latest;
+  for (final value in values) {
+    if (value == null) continue;
+    final day = _civilDay(value);
+    if (latest == null || day.isAfter(latest)) latest = day;
+  }
+  return latest!;
+}
+
+DateTime _taskOccurrenceDay(FocusTask task) =>
+    _parseCivilKey(task.occurrenceKey) ??
+    _civilDay(task.dueAt ?? task.createdAt);
+
+DateTime? _parseCivilKey(String? value) {
+  if (value == null || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
+    return null;
+  }
+  final parsed = DateTime.tryParse(value);
+  if (parsed == null ||
+      parsed.year.toString().padLeft(4, '0') != value.substring(0, 4) ||
+      parsed.month.toString().padLeft(2, '0') != value.substring(5, 7) ||
+      parsed.day.toString().padLeft(2, '0') != value.substring(8, 10)) {
+    return null;
+  }
+  return _civilDay(parsed);
+}
+
 String _civilKey(DateTime value) =>
     '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 DateTime _withTime(DateTime day, DateTime? source) => DateTime(
@@ -637,6 +1229,28 @@ DateTime _withTime(DateTime day, DateTime? source) => DateTime(
   source?.millisecond ?? 0,
   source?.microsecond ?? 0,
 );
+
+String _templateJson(FocusTask task) => jsonEncode(_templateMap(task));
+
+Map<String, dynamic> _templateMap(FocusTask task) => {
+  ...task.toJson(),
+  // Rules represent wall-clock time, independent of a later timezone change.
+  'dueAt': _localCivilIso(task.dueAt),
+  'reminderAt': _localCivilIso(task.reminderAt),
+};
+
+String? _localCivilIso(DateTime? value) => value == null
+    ? null
+    : DateTime(
+        value.year,
+        value.month,
+        value.day,
+        value.hour,
+        value.minute,
+        value.second,
+        value.millisecond,
+        value.microsecond,
+      ).toIso8601String();
 
 String _generationFingerprint(FocusTask task) => sha256
     .convert(

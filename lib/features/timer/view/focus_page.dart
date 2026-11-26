@@ -13,8 +13,10 @@ import '../../../core/reminders.dart';
 import '../../../data/models.dart';
 import '../../../data/providers.dart';
 import '../../sounds/providers/sound_provider.dart';
+import '../../tasks/task_utils.dart';
 import '../../sounds/view/sound_sheet.dart';
 import '../providers/timer_provider.dart';
+import '../widgets/focus_reflection.dart';
 import '../widgets/hold_to_abandon.dart';
 import '../widgets/timer_dial.dart';
 import 'settlement_sheet.dart';
@@ -93,6 +95,22 @@ class _FocusPageState extends ConsumerState<FocusPage>
         next.immersive,
         ref.read(settingsProvider).immersiveWakelock,
       );
+    }
+    if (next.status == TimerStatus.idle &&
+        previous?.status != TimerStatus.idle &&
+        next.taskId != null) {
+      final selected = ref
+          .read(tasksProvider)
+          .value
+          ?.where((task) => task.id == next.taskId)
+          .firstOrNull;
+      if (selected != null && selected.recurrence.trim().isNotEmpty) {
+        unawaited(
+          ref
+              .read(timerProvider.notifier)
+              .refreshTaskOccurrenceForDay(ref.read(activeCivilDayProvider)),
+        );
+      }
     }
     _maybeAnnounce(next.lastCompletion ?? next.pendingCompletion);
     if (next.settlementPending && !_showingSettlement) {
@@ -263,8 +281,22 @@ class _FocusPageState extends ConsumerState<FocusPage>
         builder: (context, ref, _) {
           final asyncTasks = ref.watch(tasksProvider);
           final selected = ref.watch(timerProvider);
-          final tasks = (asyncTasks.value ?? <FocusTask>[])
-              .where((task) => !task.isCompleted && task.parentId == null)
+          final allTasks = asyncTasks.value ?? <FocusTask>[];
+          final day = ref.watch(activeCivilDayProvider);
+          final todayIds = filterTasks(
+            allTasks,
+            TaskBucket.today,
+            day,
+            now: day,
+          ).map((task) => task.id).toSet();
+          final tasks = allTasks
+              .where(
+                (task) =>
+                    !task.isCompleted &&
+                    task.parentId == null &&
+                    (task.recurrence.trim().isEmpty ||
+                        todayIds.contains(task.id)),
+              )
               .toList();
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -842,8 +874,8 @@ class _FocusPageState extends ConsumerState<FocusPage>
           const SizedBox(width: 14),
           SizedBox(
             width: 64,
-            height: 76,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
                   key: const Key('timer-skip-button'),
@@ -889,13 +921,10 @@ class _FocusPageState extends ConsumerState<FocusPage>
         (constraints.maxHeight - 280).clamp(240.0, 430.0),
       );
       return SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 10, 20, timer.isActive ? 26 : 108),
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: math.max(
-              0,
-              constraints.maxHeight - (timer.isActive ? 36 : 118),
-            ),
+            minHeight: math.max(0, constraints.maxHeight - 34),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -925,6 +954,8 @@ class _FocusPageState extends ConsumerState<FocusPage>
                   letterSpacing: .4,
                 ),
               ),
+              const SizedBox(height: 24),
+              const FocusReflection(),
             ],
           ),
         ),
@@ -940,7 +971,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
     FocusTask? task,
     Widget dial,
   ) => Padding(
-    padding: EdgeInsets.fromLTRB(56, 0, 56, timer.isActive ? 28 : 98),
+    padding: const EdgeInsets.fromLTRB(56, 0, 56, 24),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -986,6 +1017,8 @@ class _FocusPageState extends ConsumerState<FocusPage>
               ),
               const SizedBox(height: 16),
               _rounds(context, timer, settings),
+              const SizedBox(height: 24),
+              const FocusReflection(),
             ],
           ),
         ),

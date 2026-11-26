@@ -1,12 +1,11 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/generated/app_localizations.dart';
+import 'glass_backdrop.dart';
 
-/// Multiplier applied to every frosted panel's surface alpha. `1` keeps the
-/// original look; lower values let more of the wallpaper show through.
+/// Absolute panel opacity, from translucent (`.2`) to solid (`1`).
+/// The same value is used by cards and the wallpaper settings preview.
 class GlassSurfaceScope extends InheritedWidget {
   const GlassSurfaceScope({
     super.key,
@@ -48,7 +47,6 @@ class GlassCard extends StatelessWidget {
     this.margin,
     this.onTap,
     this.borderRadius = 24,
-    this.blur = 14,
     this.opacity,
   });
 
@@ -56,45 +54,44 @@ class GlassCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry? margin;
   final VoidCallback? onTap;
-  final double borderRadius, blur;
+  final double borderRadius;
 
   /// Overrides the inherited [GlassSurfaceScope] opacity for live previews.
   final double? opacity;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(borderRadius);
     final factor = (opacity ?? GlassSurfaceScope.of(context)).clamp(.2, 1.0);
-    final surface = colors.surface.withValues(
-      alpha: ((isDark ? .65 : .80) * factor).clamp(.06, .98),
-    );
-    final outline = colors.onSurface.withValues(alpha: isDark ? .15 : .13);
+    final backdrop = GlassBackdrop.surface(context);
+    final outline = colors.onSurface.withValues(alpha: .07 + .08 * factor);
     return Padding(
       padding: margin ?? EdgeInsets.zero,
       child: ClipRRect(
         borderRadius: radius,
-        child: BackdropFilter.grouped(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: Material(
-            color: surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: radius,
-              side: BorderSide(color: outline),
+        child: Stack(
+          children: [
+            if (backdrop != null) Positioned.fill(child: backdrop),
+            Material(
+              color: colors.surface.withValues(alpha: factor),
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: radius,
+                side: BorderSide(color: outline),
+              ),
+              child: onTap == null
+                  ? Padding(padding: padding, child: child)
+                  : InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onTap!();
+                      },
+                      borderRadius: radius,
+                      child: Padding(padding: padding, child: child),
+                    ),
             ),
-            child: onTap == null
-                ? Padding(padding: padding, child: child)
-                : InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onTap!();
-                    },
-                    borderRadius: radius,
-                    child: Padding(padding: padding, child: child),
-                  ),
-          ),
+          ],
         ),
       ),
     );
@@ -120,7 +117,7 @@ Future<T?> showGlassSheet<T>(
             reverseDuration: Duration(milliseconds: 220),
           ),
     constraints: const BoxConstraints(maxWidth: 640),
-    builder: (context) => BackdropGroup(
+    builder: (context) => GlassBackdrop.exclude(
       child: SafeArea(top: false, child: Builder(builder: builder)),
     ),
   );

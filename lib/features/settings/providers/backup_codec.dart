@@ -29,7 +29,7 @@ class BackupCodec {
   static const maxBackupBytes = 20 * 1024 * 1024;
   static const maxImageBytes = 5 * 1024 * 1024;
   static const maxTotalImageBytes = 12 * 1024 * 1024;
-  static const tables = [
+  static const requiredTables = [
     'projects',
     'tasks',
     'sessions',
@@ -37,6 +37,8 @@ class BackupCodec {
     'schedules',
     'presets',
   ];
+  static const optionalTables = ['recurringSeries', 'recurrenceExceptions'];
+  static const tables = [...requiredTables, ...optionalTables];
 
   static Uint8List encode(
     BackupBundle bundle, {
@@ -186,7 +188,16 @@ class BackupCodec {
     if (version != 1 && version != 2) {
       throw const FormatException('backup_version');
     }
-    for (final table in tables) {
+    for (final table in requiredTables) {
+      final rows = database[table];
+      if (rows is! List ||
+          rows.length > 50000 ||
+          rows.any((row) => row is! Map<String, dynamic>)) {
+        throw const FormatException('backup_structure');
+      }
+    }
+    for (final table in optionalTables) {
+      if (!database.containsKey(table)) continue;
       final rows = database[table];
       if (rows is! List ||
           rows.length > 50000 ||
@@ -230,6 +241,7 @@ class BackupCodec {
       'noisePauseOnBreak',
       'onboarded',
       'followWallpaper',
+      'androidTimerDisplayChosen',
     ]) {
       if (settings.containsKey(key) && settings[key] is! bool) {
         throw const FormatException('backup_settings');

@@ -1109,11 +1109,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'The overlay adjusts automatically to keep text readable.';
 
   @override
-  String get glassOpacityTitle => 'Panel transparency';
+  String get glassOpacityTitle => 'Panel opacity';
 
   @override
   String get glassOpacityHint =>
-      'Adjust how solid the frosted panels look. 100% is the default.';
+      'Lower values reveal more wallpaper; 100% is solid. The preview matches the actual cards.';
 
   @override
   String get updateCheckRow => 'Check for updates';

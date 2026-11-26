@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,9 +9,12 @@ import '../providers/update_provider.dart';
 import '../widgets/settings_controls.dart';
 import 'data_backup_sheet.dart';
 import 'display_settings_sheet.dart';
+import 'licenses_sheet.dart';
 import 'sound_settings_sheet.dart';
 import 'timer_settings_sheet.dart';
 import 'update_sheet.dart';
+
+export 'licenses_sheet.dart' show MergedLicense, mergeLicenseEntries;
 
 /// The fourth navigation destination. The app shell owns the wallpaper layer.
 class SettingsPage extends ConsumerWidget {
@@ -111,7 +113,7 @@ class SettingsPage extends ConsumerWidget {
     return SafeArea(
       bottom: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 140),
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1000),
@@ -356,10 +358,7 @@ class AboutSettingsSheet extends ConsumerWidget {
             label: Text(context.l10n.updateCheckRow),
           ),
           OutlinedButton.icon(
-            onPressed: () => showGlassSheet<void>(
-              context,
-              builder: (_) => const _LicensesSheet(),
-            ),
+            onPressed: () => showLicensesSheet(context),
             icon: const Icon(Icons.code_rounded, size: 18),
             label: Text(context.l10n.copy62476e0304),
           ),
@@ -367,144 +366,4 @@ class AboutSettingsSheet extends ConsumerWidget {
       ),
     ],
   );
-}
-
-class _LicensesSheet extends StatefulWidget {
-  const _LicensesSheet();
-
-  @override
-  State<_LicensesSheet> createState() => _LicensesSheetState();
-}
-
-/// A license entry merged by identical legal text. The registry emits one entry
-/// per package, so a shared license (for example Flutter's own) would otherwise
-/// appear once for every dependency that carries it.
-class MergedLicense {
-  const MergedLicense({required this.packages, required this.text});
-  final List<String> packages;
-  final String text;
-}
-
-/// Collapses the license registry into one row per distinct legal text.
-List<MergedLicense> mergeLicenseEntries(Iterable<LicenseEntry> entries) {
-  final merged = <String, MergedLicense>{};
-  for (final entry in entries) {
-    final text = entry.paragraphs
-        .map((paragraph) => paragraph.text)
-        .join('\n\n')
-        .trim();
-    if (text.isEmpty) continue;
-    final names = entry.packages.where((name) => name.trim().isNotEmpty);
-    final existing = merged[text];
-    merged[text] = existing == null
-        ? MergedLicense(packages: names.toSet().toList()..sort(), text: text)
-        : MergedLicense(
-            packages: {...existing.packages, ...names}.toList()..sort(),
-            text: existing.text,
-          );
-  }
-  return merged.values.toList()
-    ..sort((a, b) => a.packages.first.compareTo(b.packages.first));
-}
-
-class _LicensesSheetState extends State<_LicensesSheet> {
-  late final Future<List<MergedLicense>> _licenses = _load();
-
-  static Future<List<MergedLicense>> _load() async =>
-      mergeLicenseEntries(await LicenseRegistry.licenses.toList());
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .88,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 10, 24, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        context.l10n.copy62476e0304,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(
-                              color: context.fg,
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: context.l10n.copyfbd8cee012,
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.close_rounded, color: context.muted),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: FutureBuilder<List<MergedLicense>>(
-                  future: _licenses,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: SettingsMessage(
-                          context.l10n.copy9f8736ce7b,
-                          error: true,
-                        ),
-                      );
-                    }
-                    final entries = snapshot.data;
-                    if (entries == null) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    // Lazy list: only visible rows build, so a long license
-                    // registry no longer janks the scroll.
-                    return ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      itemCount: entries.length,
-                      itemBuilder: (context, index) {
-                        final entry = entries[index];
-                        return ExpansionTile(
-                          key: PageStorageKey<String>(
-                            'license-${entry.packages.first}',
-                          ),
-                          tilePadding: EdgeInsets.zero,
-                          title: Text(
-                            entry.packages.join(', '),
-                            style: TextStyle(color: context.fg, fontSize: 14),
-                          ),
-                          children: [
-                            SelectableText(
-                              entry.text,
-                              style: TextStyle(
-                                color: context.muted,
-                                fontSize: 12,
-                                height: 1.6,
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                          ],
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

@@ -291,28 +291,161 @@ class ProjectShareChart extends StatelessWidget {
     super.key,
     required this.shares,
     required this.projects,
+    required this.taskShares,
+    required this.tasks,
     required this.onSelected,
+    required this.onBack,
+    this.tasksLoaded = false,
+    this.projectsLoaded = false,
     this.selectedId,
     this.hasSelection = false,
   });
   final List<ProjectShare> shares;
   final List<FocusProject> projects;
+  final List<TaskShare> taskShares;
+  final List<FocusTask> tasks;
+  final bool tasksLoaded;
+  final bool projectsLoaded;
   final String? selectedId;
   final bool hasSelection;
   final ValueChanged<String?> onSelected;
+  final VoidCallback onBack;
 
   Color _color(BuildContext context, String? id) =>
       projects.where((project) => project.id == id).firstOrNull == null
       ? context.accent.withValues(alpha: .6)
       : Color(projects.firstWhere((project) => project.id == id).color);
 
+  String _groupName(BuildContext context, String? id) {
+    if (id == null) return context.t('未分组', 'Ungrouped');
+    final project = projects.where((project) => project.id == id).firstOrNull;
+    if (project != null) return project.name;
+    final status = projectsLoaded
+        ? context.t('已删除分组', 'Deleted group')
+        : context.t('未知分组', 'Unknown group');
+    final suffix = id.length > 6 ? id.substring(0, 6) : id;
+    return '$status · $suffix';
+  }
+
+  Widget _taskDetails(BuildContext context) {
+    if (taskShares.isEmpty) {
+      return SizedBox(
+        height: 90,
+        child: Center(
+          child: Text(
+            context.t(
+              '此分组在所选时间段没有任务用时',
+              'No task time in this group for this period',
+            ),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.muted),
+          ),
+        ),
+      );
+    }
+    final total = taskShares.fold<int>(0, (sum, item) => sum + item.seconds);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              Expanded(child: Text(context.t('分组合计', 'Group total'))),
+              Text(
+                durationLabel(context, total),
+                style: TextStyle(
+                  color: context.accent,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 22),
+        ...taskShares.map((share) {
+          final task = share.taskId == null
+              ? null
+              : tasks.where((item) => item.id == share.taskId).firstOrNull;
+          final deleted = tasksLoaded && share.taskId != null && task == null;
+          final title = share.taskId == null
+              ? context.t('未关联任务', 'Unassigned')
+              : task?.title ??
+                    (share.title?.trim().isNotEmpty == true
+                        ? share.title!.trim()
+                        : context.t('已删除任务', 'Deleted task'));
+          return Padding(
+            key: ValueKey('task-share:${share.taskId ?? 'unassigned'}'),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: _color(context, selectedId),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      if (deleted)
+                        Text(
+                          context.t('已删除任务', 'Deleted task'),
+                          style: TextStyle(color: context.muted, fontSize: 10),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  durationLabel(context, share.seconds),
+                  style: TextStyle(
+                    color: context.muted,
+                    fontSize: 12,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final total = shares.fold<int>(0, (sum, item) => sum + item.seconds);
     return StatsSection(
-      title: context.l10n.copy5acea48977,
-      subtitle: context.l10n.copy9012e917a7,
-      child: shares.isEmpty
+      title: hasSelection
+          ? _groupName(context, selectedId)
+          : context.l10n.copy5acea48977,
+      subtitle: hasSelection
+          ? context.t('此分组的任务用时', 'Task time within this group')
+          : context.t(
+              '点击分组扇形或图例，查看任务用时',
+              'Tap a group slice or legend to view task time',
+            ),
+      trailing: hasSelection
+          ? IconButton(
+              tooltip: context.t('返回分组总览', 'Back to group overview'),
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back_rounded),
+            )
+          : null,
+      child: hasSelection
+          ? _taskDetails(context)
+          : shares.isEmpty
           ? SizedBox(
               height: 130,
               child: Center(
@@ -389,9 +522,6 @@ class ProjectShareChart extends StatelessWidget {
                 );
                 final legend = Column(
                   children: shares.map((share) {
-                    final project = projects
-                        .where((project) => project.id == share.projectId)
-                        .firstOrNull;
                     final selected =
                         hasSelection && selectedId == share.projectId;
                     return InkWell(
@@ -417,7 +547,7 @@ class ProjectShareChart extends StatelessWidget {
                               const SizedBox(width: 9),
                               Expanded(
                                 child: Text(
-                                  project?.name ?? context.l10n.copy7eb94f2df2,
+                                  _groupName(context, share.projectId),
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 12,

@@ -11,10 +11,14 @@ class AndroidTimerDisplaySettings extends StatefulWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.embedded = false,
   });
 
   final AndroidTimerDisplayMode value;
   final ValueChanged<AndroidTimerDisplayMode> onChanged;
+
+  /// Onboarding supplies its own heading and copy around this control.
+  final bool embedded;
 
   @override
   State<AndroidTimerDisplaySettings> createState() =>
@@ -98,7 +102,9 @@ class _AndroidTimerDisplaySettingsState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        SettingsGroupLabel(l10n.androidTimerDisplayTitle),
+        if (!widget.embedded) ...[
+          SettingsGroupLabel(l10n.androidTimerDisplayTitle),
+        ],
         SettingsChoices<AndroidTimerDisplayMode>(
           value: widget.value,
           choices: {
@@ -108,13 +114,15 @@ class _AndroidTimerDisplaySettingsState
           },
           onChanged: widget.onChanged,
         ),
-        SettingsMessage(switch (widget.value) {
-          AndroidTimerDisplayMode.off => l10n.androidTimerDisplayOffDescription,
-          AndroidTimerDisplayMode.floating =>
-            l10n.androidTimerDisplayFloatingDescription,
-          AndroidTimerDisplayMode.capsule =>
-            l10n.androidTimerDisplayCapsuleDescription,
-        }),
+        if (!widget.embedded)
+          SettingsMessage(switch (widget.value) {
+            AndroidTimerDisplayMode.off =>
+              l10n.androidTimerDisplayOffDescription,
+            AndroidTimerDisplayMode.floating =>
+              l10n.androidTimerDisplayFloatingDescription,
+            AndroidTimerDisplayMode.capsule =>
+              l10n.androidTimerDisplayCapsuleDescription,
+          }),
         if (enabled) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),

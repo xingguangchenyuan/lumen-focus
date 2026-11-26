@@ -115,7 +115,7 @@ final class TimerDisplayController implements Application.ActivityLifecycleCallb
             if (window != null) window.hide();
             return;
         }
-        if (window == null) window = new TimerOverlay(app, this::openFocus, this::control);
+        if (window == null) window = new TimerOverlay(app, this::openFocusFromOverlay, this::control);
         window.show(snapshot);
     }
 
@@ -126,11 +126,16 @@ final class TimerDisplayController implements Application.ActivityLifecycleCallb
         }
     }
 
-    private void openFocus() {
-        if (!canDrawOverlays()) return;
+    private void openFocusFromOverlay() {
+        if (canDrawOverlays()) openFocus();
+    }
+
+    // Notification returns also use this entry and do not require overlay
+    // permission. Reuse MainActivity instead of starting another FlutterEngine.
+    void openFocus() {
         Intent intent = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
         if (intent == null) return;
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         intent.putExtra(LumenTimerGuardPlugin.EXTRA_SHOW_FOCUS, true);
         try {
             app.startActivity(intent);

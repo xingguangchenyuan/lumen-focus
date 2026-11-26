@@ -61,8 +61,10 @@ class _StatsPageState extends ConsumerState<StatsPage> {
   @override
   Widget build(BuildContext context) {
     final sessionState = ref.watch(sessionsProvider);
-    final projects =
-        ref.watch(projectsProvider).asData?.value ?? <FocusProject>[];
+    final projectsState = ref.watch(projectsProvider);
+    final projects = projectsState.asData?.value ?? <FocusProject>[];
+    final tasksState = ref.watch(tasksProvider);
+    final tasks = tasksState.asData?.value ?? <FocusTask>[];
     final statistics = FocusStatistics(
       sessionState.asData?.value ?? <FocusSession>[],
     );
@@ -94,7 +96,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           await ref.read(sessionsProvider.future);
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 140),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -294,16 +296,20 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             ProjectShareChart(
               shares: statistics.projectShares(range: range),
               projects: projects,
+              taskShares: statistics.taskShares(
+                projectId: _projectId,
+                range: range,
+              ),
+              tasks: tasks,
+              tasksLoaded: tasksState.hasValue,
+              projectsLoaded: projectsState.hasValue,
               selectedId: _projectId,
               hasSelection: _filterProject,
               onSelected: (id) => setState(() {
-                if (_filterProject && _projectId == id) {
-                  _filterProject = false;
-                } else {
-                  _filterProject = true;
-                  _projectId = id;
-                }
+                _projectId = id;
+                _filterProject = true;
               }),
+              onBack: () => setState(() => _filterProject = false),
             ),
             const SizedBox(height: 14),
             AnnualHeatmap(

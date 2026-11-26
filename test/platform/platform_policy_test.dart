@@ -257,7 +257,15 @@ void main() {
       for (final distribution in ['debug', 'optimized-test', 'production']) {
         expect(gradle, contains('"$distribution"'));
       }
-      expect(_source('pubspec.yaml'), contains('version: 0.1.1+2'));
+      // The version itself moves with every release; the policy is that the
+      // pubspec pins one semantic version plus a build number.
+      expect(
+        RegExp(
+          r'^version: \d+\.\d+\.\d+\+\d+$',
+          multiLine: true,
+        ).hasMatch(_source('pubspec.yaml')),
+        isTrue,
+      );
       expect(_source('pubspec.yaml'), contains('crypto: ^3.0.8'));
       expect(
         _source('pubspec.lock'),

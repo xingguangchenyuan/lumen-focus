@@ -26,11 +26,16 @@ class UpdateSheet extends ConsumerWidget {
             child: Center(child: CircularProgressIndicator()),
           ),
           UpdatePhase.upToDate => SettingsMessage(context.l10n.updateUpToDate),
-          UpdatePhase.downloading => _Downloading(progress: state.progress),
+          UpdatePhase.downloading => _Downloading(
+            progress: state.progress,
+            onCancel: controller.cancelDownload,
+          ),
           UpdatePhase.ready => _Ready(
             onInstall: controller.install,
-            onPermission: controller.openInstallPermissionSettings,
             permissionMissing: state.installPermissionMissing,
+            errorText: state.errorCode == null
+                ? null
+                : _errorText(context, state.errorCode),
           ),
           _ => const SizedBox.shrink(),
         },
@@ -70,6 +75,8 @@ class UpdateSheet extends ConsumerWidget {
                 ),
               ),
         ],
+        if (state.errorCode == 'update_cancelled')
+          SettingsMessage(context.t('下载已取消', 'Download cancelled')),
         if (state.phase == UpdatePhase.available)
           Padding(
             padding: const EdgeInsets.only(top: 16),
@@ -106,7 +113,7 @@ class UpdateSheet extends ConsumerWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.tonal(
-              onPressed: controller.checkNow,
+              onPressed: controller.retry,
               child: Text(context.l10n.updateRetry),
             ),
           ),
@@ -133,8 +140,9 @@ class UpdateSheet extends ConsumerWidget {
 }
 
 class _Downloading extends StatelessWidget {
-  const _Downloading({required this.progress});
+  const _Downloading({required this.progress, required this.onCancel});
   final double progress;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -155,6 +163,11 @@ class _Downloading extends StatelessWidget {
           '${(progress * 100).round()}%',
           style: TextStyle(color: context.muted, fontSize: 12),
         ),
+        const SizedBox(height: 6),
+        TextButton(
+          onPressed: onCancel,
+          child: Text(context.t('取消下载', 'Cancel download')),
+        ),
       ],
     ),
   );
@@ -163,12 +176,12 @@ class _Downloading extends StatelessWidget {
 class _Ready extends StatelessWidget {
   const _Ready({
     required this.onInstall,
-    required this.onPermission,
     required this.permissionMissing,
+    this.errorText,
   });
   final VoidCallback onInstall;
-  final VoidCallback onPermission;
   final bool permissionMissing;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -176,13 +189,9 @@ class _Ready extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (permissionMissing)
-          SettingsMessage(
-            context.l10n.updateErrorInstallPermission,
-            error: true,
-          ),
+        if (errorText != null) SettingsMessage(errorText!, error: true),
         FilledButton(
-          onPressed: permissionMissing ? onPermission : onInstall,
+          onPressed: onInstall,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(

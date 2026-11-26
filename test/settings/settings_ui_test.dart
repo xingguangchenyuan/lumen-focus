@@ -127,9 +127,12 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(testApp(container, const DisplaySettingsSheet()));
       await tester.pumpAndSettle();
+      // The capsule is the default background display, so its permission row is
+      // already relevant on a fresh install.
       expect(container.read(settingsProvider).androidTimerDisplay,
-          AndroidTimerDisplayMode.off);
-      expect(find.text('Permission needed'), findsNothing);
+          AndroidTimerDisplayMode.capsule);
+      expect(container.read(settingsProvider).androidTimerDisplayChosen, isFalse);
+      expect(find.text('Permission needed'), findsOneWidget);
 
       Future<void> select(String text, AndroidTimerDisplayMode mode) async {
         final item = find.text(text);
@@ -138,14 +141,18 @@ void main() {
         await tester.pumpAndSettle();
         expect(container.read(settingsProvider).androidTimerDisplay, mode);
         final raw = container.read(preferencesProvider).getString(settingsKey)!;
-        expect(AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>)
-            .androidTimerDisplay, mode);
+        final restored =
+            AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        // An explicit choice is stamped so the legacy migration never overrides
+        // it on the next launch.
+        expect(restored.androidTimerDisplayChosen, isTrue);
+        expect(restored.androidTimerDisplay, mode);
+        expect(container.read(settingsProvider).androidTimerDisplayChosen, isTrue);
       }
 
       await select('Floating window', AndroidTimerDisplayMode.floating);
       expect(find.text('Permission needed'), findsOneWidget);
-      expect(opens, 0);
-      final allow = find.text('Allow display over other apps');
+      expect(opens, 0);      final allow = find.text('Allow display over other apps');
       await tester.ensureVisible(allow);
       await tester.tap(allow);
       await tester.pumpAndSettle();

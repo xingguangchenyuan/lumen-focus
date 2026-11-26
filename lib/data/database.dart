@@ -104,12 +104,43 @@ class Presets extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Tasks, Projects, Sessions, Goals, Schedules, Presets])
+@DataClassName('RecurringSeriesRow')
+class RecurringSeriesEntries extends Table {
+  TextColumn get seriesId => text()();
+  TextColumn get templateJson => text()();
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {seriesId};
+}
+
+@DataClassName('RecurrenceExceptionRow')
+class RecurrenceExceptions extends Table {
+  TextColumn get seriesId => text()();
+  TextColumn get occurrenceKey => text()();
+  TextColumn get templateJson => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {seriesId, occurrenceKey};
+}
+
+@DriftDatabase(
+  tables: [
+    Tasks,
+    Projects,
+    Sessions,
+    Goals,
+    Schedules,
+    Presets,
+    RecurringSeriesEntries,
+    RecurrenceExceptions,
+  ],
+)
 class FocusDatabase extends _$FocusDatabase {
   FocusDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   Future<void> _createOccurrenceIndex() => customStatement(
     'CREATE UNIQUE INDEX IF NOT EXISTS tasks_series_occurrence '
@@ -135,6 +166,10 @@ class FocusDatabase extends _$FocusDatabase {
         await migrator.addColumn(sessions, sessions.startedAtMicros);
         await migrator.addColumn(sessions, sessions.endedAtMicros);
         await _createOccurrenceIndex();
+      }
+      if (from < 3) {
+        await migrator.createTable(recurringSeriesEntries);
+        await migrator.createTable(recurrenceExceptions);
       }
     },
   );

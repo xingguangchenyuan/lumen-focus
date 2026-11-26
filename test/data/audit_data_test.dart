@@ -410,7 +410,7 @@ void main() {
       expect(
         (await upgraded.customSelect('PRAGMA user_version').getSingle())
             .data['user_version'],
-        2,
+        3,
       );
       expect(
         await upgraded

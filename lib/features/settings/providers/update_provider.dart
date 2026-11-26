@@ -99,12 +99,18 @@ final updateProvider = NotifierProvider<UpdateController, UpdateState>(
 
 class UpdateController extends Notifier<UpdateState> {
   bool _checking = false;
+  bool _installing = false;
+  int _generation = 0;
+  UpdateDownloadCancellation? _downloadCancellation;
 
   AppUpdateService get _service => ref.read(appUpdateServiceProvider);
   bool get isConfigured => _service.isConfigured;
 
   @override
-  UpdateState build() => const UpdateState();
+  UpdateState build() {
+    ref.onDispose(() => _downloadCancellation?.cancel());
+    return const UpdateState();
+  }
 
   /// Silent check, throttled to [updateCheckInterval]. Never throws.
   Future<void> checkSilently() async {
@@ -118,6 +124,10 @@ class UpdateController extends Notifier<UpdateState> {
 
   /// User-initiated check: bypasses the throttle and always reports the result.
   Future<void> checkNow() async {
+    if (state.phase == UpdatePhase.downloading || state.packagePath != null) {
+      state = state.copyWith(manual: true);
+      return;
+    }
     if (!isConfigured) {
       state = const UpdateState(
         phase: UpdatePhase.failed,
@@ -130,7 +140,12 @@ class UpdateController extends Notifier<UpdateState> {
   }
 
   Future<void> _check({required bool manual}) async {
-    if (_checking) return;
+    if (_checking ||
+        _downloadCancellation != null ||
+        _installing ||
+        state.packagePath != null) {
+      return;
+    }
     _checking = true;
     state = UpdateState(phase: UpdatePhase.checking, manual: manual);
     try {
@@ -170,53 +185,114 @@ class UpdateController extends Notifier<UpdateState> {
 
   Future<void> download() async {
     final manifest = state.manifest;
-    if (manifest == null || state.phase != UpdatePhase.available) return;
-    state = state.copyWith(phase: UpdatePhase.downloading, progress: 0);
+    if (manifest == null ||
+        _downloadCancellation != null ||
+        state.packagePath != null ||
+        (state.phase != UpdatePhase.available &&
+            state.phase != UpdatePhase.failed)) {
+      return;
+    }
+    final manual = state.manual;
+    final generation = _generation;
+    final cancellation = UpdateDownloadCancellation();
+    _downloadCancellation = cancellation;
+    state = UpdateState(
+      phase: UpdatePhase.downloading,
+      manifest: manifest,
+      manual: manual,
+    );
     try {
       final path = await _service.downloadApk(
         manifest,
+        cancellation: cancellation,
         onProgress: (received, total) {
-          if (total == null || total <= 0) return;
+          if (!ref.mounted ||
+              generation != _generation ||
+              cancellation.isCancelled ||
+              total == null ||
+              total <= 0) {
+            return;
+          }
           state = state.copyWith(
             progress: (received / total).clamp(0, 1).toDouble(),
           );
         },
       );
-      state = state.copyWith(
+      if (!ref.mounted || generation != _generation) return;
+      state = UpdateState(
         phase: UpdatePhase.ready,
+        manifest: manifest,
         packagePath: path,
         progress: 1,
+        manual: manual,
       );
     } on UpdateException catch (error) {
-      state = state.copyWith(phase: UpdatePhase.failed, errorCode: error.code);
-    } on Object {
-      state = state.copyWith(
-        phase: UpdatePhase.failed,
-        errorCode: 'update_download_failed',
+      if (!ref.mounted || generation != _generation) return;
+      state = UpdateState(
+        phase: error.code == 'update_cancelled'
+            ? UpdatePhase.available
+            : UpdatePhase.failed,
+        manifest: manifest,
+        errorCode: error.code,
+        manual: manual,
       );
+    } on Object {
+      if (!ref.mounted || generation != _generation) return;
+      state = UpdateState(
+        phase: UpdatePhase.failed,
+        manifest: manifest,
+        errorCode: 'update_download_failed',
+        manual: manual,
+      );
+    } finally {
+      if (identical(_downloadCancellation, cancellation)) {
+        _downloadCancellation = null;
+      }
     }
   }
 
+  void cancelDownload() => _downloadCancellation?.cancel();
+
+  Future<void> retry() => state.manifest != null ? download() : checkNow();
+
+  /// Every primary-button press checks the current platform permission. The
+  /// previous denial only controls the message, never whether installation runs.
   Future<void> install() async {
     final path = state.packagePath;
-    if (path == null) return;
+    if (path == null || _installing) return;
+    _installing = true;
     try {
       final allowed = await _service.canInstall();
+      if (!ref.mounted || state.packagePath != path) return;
       if (!allowed) {
+        final openSettings = state.installPermissionMissing;
         state = state.copyWith(
           phase: UpdatePhase.ready,
           installPermissionMissing: true,
           errorCode: 'update_install_permission',
         );
+        if (openSettings) await openInstallPermissionSettings();
         return;
       }
+      state = UpdateState(
+        phase: UpdatePhase.ready,
+        manifest: state.manifest,
+        packagePath: path,
+        progress: 1,
+        manual: state.manual,
+      );
       await _service.install(path);
-      state = const UpdateState();
+      if (ref.mounted && state.packagePath == path) {
+        state = const UpdateState();
+      }
     } on Object {
+      if (!ref.mounted || state.packagePath != path) return;
       state = state.copyWith(
-        phase: UpdatePhase.failed,
+        phase: UpdatePhase.ready,
         errorCode: 'update_install_failed',
       );
+    } finally {
+      _installing = false;
     }
   }
 
@@ -225,7 +301,9 @@ class UpdateController extends Notifier<UpdateState> {
     try {
       await _service.openInstallPermissionSettings();
     } on Object {
-      state = state.copyWith(errorCode: 'update_install_permission');
+      if (ref.mounted) {
+        state = state.copyWith(errorCode: 'update_install_permission');
+      }
     }
   }
 
@@ -239,5 +317,9 @@ class UpdateController extends Notifier<UpdateState> {
     reset();
   }
 
-  void reset() => state = const UpdateState();
+  void reset() {
+    _generation++;
+    _downloadCancellation?.cancel();
+    state = const UpdateState();
+  }
 }

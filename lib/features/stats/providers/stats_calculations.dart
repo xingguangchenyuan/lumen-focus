@@ -88,6 +88,17 @@ class ProjectShare {
   final int seconds;
 }
 
+class TaskShare {
+  const TaskShare({
+    required this.taskId,
+    required this.title,
+    required this.seconds,
+  });
+  final String? taskId;
+  final String? title;
+  final int seconds;
+}
+
 class FocusStatistics {
   FocusStatistics(Iterable<FocusSession> sessions)
     : sessions =
@@ -262,6 +273,43 @@ class FocusStatistics {
     return values.entries
         .map(
           (entry) => ProjectShare(projectId: entry.key, seconds: entry.value),
+        )
+        .toList()
+      ..sort((a, b) => b.seconds.compareTo(a.seconds));
+  }
+
+  /// Groups the selected project's focus time by task identity, not task title.
+  /// A null task ID is retained as its own unassigned bucket. Deleted tasks
+  /// remain visible through the title snapshot stored on each focus session.
+  List<TaskShare> taskShares({required String? projectId, StatsRange? range}) {
+    final secondsByTask = <String?, int>{};
+    final titleByTask = <String?, String?>{};
+    for (final session in sessions) {
+      if (session.projectId != projectId) continue;
+      final seconds = range == null
+          ? session.actualSeconds
+          : secondsIn(session, range);
+      if (seconds <= 0) continue;
+      final taskId = session.taskId;
+      secondsByTask.update(
+        taskId,
+        (total) => total + seconds,
+        ifAbsent: () => seconds,
+      );
+      final title = session.taskTitle?.trim();
+      if (title != null &&
+          title.isNotEmpty &&
+          (titleByTask[taskId] ?? '').isEmpty) {
+        titleByTask[taskId] = title;
+      }
+    }
+    return secondsByTask.entries
+        .map(
+          (entry) => TaskShare(
+            taskId: entry.key,
+            title: titleByTask[entry.key],
+            seconds: entry.value,
+          ),
         )
         .toList()
       ..sort((a, b) => b.seconds.compareTo(a.seconds));

@@ -69,7 +69,8 @@ class AppSettings {
     this.strictMode = false,
     this.immersiveWakelock = true,
     this.showSeconds = true,
-    this.androidTimerDisplay = AndroidTimerDisplayMode.off,
+    this.androidTimerDisplay = AndroidTimerDisplayMode.capsule,
+    this.androidTimerDisplayChosen = false,
     this.fontStyle = 'dial',
     this.ringStyle = 'thin',
     this.vibration = true,
@@ -112,7 +113,8 @@ class AppSettings {
       whiteNoiseEnabled,
       noisePauseOnBreak,
       onboarded,
-      followWallpaper;
+      followWallpaper,
+      androidTimerDisplayChosen;
   final String fontStyle, ringStyle, alertSound;
   final String? locale;
   final double noiseVolume, wallpaperBlur, wallpaperShade, glassOpacity;
@@ -132,6 +134,7 @@ class AppSettings {
     bool? immersiveWakelock,
     bool? showSeconds,
     AndroidTimerDisplayMode? androidTimerDisplay,
+    bool? androidTimerDisplayChosen,
     String? fontStyle,
     String? ringStyle,
     bool? vibration,
@@ -162,6 +165,8 @@ class AppSettings {
     immersiveWakelock: immersiveWakelock ?? this.immersiveWakelock,
     showSeconds: showSeconds ?? this.showSeconds,
     androidTimerDisplay: androidTimerDisplay ?? this.androidTimerDisplay,
+    androidTimerDisplayChosen:
+        androidTimerDisplayChosen ?? this.androidTimerDisplayChosen,
     fontStyle: fontStyle ?? this.fontStyle,
     ringStyle: ringStyle ?? this.ringStyle,
     vibration: vibration ?? this.vibration,
@@ -194,6 +199,7 @@ class AppSettings {
     'immersiveWakelock': immersiveWakelock,
     'showSeconds': showSeconds,
     'androidTimerDisplay': androidTimerDisplay.name,
+    'androidTimerDisplayChosen': androidTimerDisplayChosen,
     'fontStyle': fontStyle,
     'ringStyle': ringStyle,
     'vibration': vibration,
@@ -222,6 +228,21 @@ class AppSettings {
         (json[key] as num? ?? fallback).toDouble().clamp(min, max);
     final voice = json['alertSound'] as String? ?? 'bell';
     final savedLocale = json['locale'] as String?;
+    // Installs from before the default changed only ever stored the old implicit
+    // "off", which cannot be told apart from a deliberate choice. Treat any
+    // unstamped "off" as "never chosen" once, so it becomes the new default;
+    // every later explicit selection is stamped and therefore respected.
+    final displayChosen = json['androidTimerDisplayChosen'] == true;
+    // byName throws on an unknown value; a stale or hand-edited backup must not
+    // take the whole settings load down with it.
+    final savedDisplay = AndroidTimerDisplayMode.values
+        .where((mode) => mode.name == json['androidTimerDisplay'])
+        .firstOrNull;
+    final displayMode = savedDisplay == null
+        ? AndroidTimerDisplayMode.capsule
+        : (!displayChosen && savedDisplay == AndroidTimerDisplayMode.off
+              ? AndroidTimerDisplayMode.capsule
+              : savedDisplay);
     final mix = (json['noiseMix'] as Map<String, dynamic>? ?? {}).entries.take(
       20,
     );
@@ -241,9 +262,8 @@ class AppSettings {
       strictMode: json['strictMode'] as bool?,
       immersiveWakelock: json['immersiveWakelock'] as bool?,
       showSeconds: json['showSeconds'] as bool?,
-      androidTimerDisplay: AndroidTimerDisplayMode.values.byName(
-        json['androidTimerDisplay'] as String? ?? 'off',
-      ),
+      androidTimerDisplay: displayMode,
+      androidTimerDisplayChosen: displayChosen,
       fontStyle: json['fontStyle'] as String?,
       ringStyle: json['ringStyle'] as String?,
       vibration: json['vibration'] as bool?,

@@ -19,6 +19,13 @@ abstract final class AndroidTimerDisplay {
       ? _channel.invokeMethod<void>('openOverlaySettings')
       : Future<void>.value();
 
+  /// Bring the existing Android task forward. The native SHOW_FOCUS extra is
+  /// handled by MainActivity; a Flutter startup route would create a second
+  /// navigation path on a cold launch instead of resuming the current timer.
+  static Future<void> openFocus() => supported
+      ? _channel.invokeMethod<void>('openFocus')
+      : Future<void>.value();
+
   static Future<bool> sync(Map<String, dynamic> snapshot) async {
     if (!supported) return false;
     try {

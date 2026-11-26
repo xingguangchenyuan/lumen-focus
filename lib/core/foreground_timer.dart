@@ -222,7 +222,6 @@ class ForegroundTimer implements ForegroundTimerPort {
             notificationTitle: _title(snapshot),
             notificationText: _text(snapshot, DateTime.now()),
             notificationButtons: _buttons(snapshot),
-            notificationInitialRoute: '/focus',
             callback: foregroundTimerEntry,
           ),
         );
@@ -457,11 +456,14 @@ class _CountdownHandler extends TaskHandler {
       throw StateError('Cannot persist the foreground timer action');
     }
     FlutterForegroundTask.sendDataToMain(action.toJson());
-    if (openApp) FlutterForegroundTask.launchApp('/focus');
+    if (openApp) await AndroidTimerDisplay.openFocus();
   });
 
   @override
-  void onNotificationPressed() => FlutterForegroundTask.launchApp('/focus');
+  // Android already delivered the notification's PendingIntent to the existing
+  // task. Select its focus branch through the same explicit entry as overlays;
+  // launchApp(route) would inject a Flutter startup route on a cold Activity.
+  void onNotificationPressed() => _observe(AndroidTimerDisplay.openFocus());
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
     AndroidTimerDisplay.setControlHandler(null);
