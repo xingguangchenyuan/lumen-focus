@@ -17,7 +17,7 @@
 |---|---|
 | 清单地址 | `https://entroaxiom.com/lumen/version.json` |
 | 安装包目录 | `https://entroaxiom.com/lumen/`（服务器 `/srv/lumen-focus/releases/`） |
-| 当前线上版本 | `0.1.3`，versionCode `4`，`lumen-focus-0.1.3.apk` |
+| 当前线上版本 | `0.1.6`，versionCode `8`，`lumen-focus-0.1.6.apk` |
 | 反代 | 同机 nginx，`location ^~ /lumen/`，无独立证书（复用 `entroaxiom.com`） |
 | 缓存策略 | `version.json` → `no-store`；APK → `public, max-age=3600` |
 | 目录列表 | 已关闭（403） |
@@ -32,7 +32,7 @@ pwsh -File tool/build_android.ps1 -Mode test -DartDefines 'UPDATE_BASE_URL=https
 发布一个版本：
 
 ```powershell
-# 1. 递增 pubspec.yaml 的 version（例如 0.1.3+4），构建
+# 1. 递增 pubspec.yaml 的 version（例如 0.1.6+8），构建
 pwsh -File tool/build_android.ps1 -Mode release -DartDefines 'UPDATE_BASE_URL=https://entroaxiom.com/lumen'
 # 2. 上传 APK 到 /srv/lumen-focus/releases/（先上传、比对 sha256）
 # 3. 备份旧 version.json，再原子替换同目录的新 version.json（sha256 必须与上传文件一致）
@@ -45,10 +45,10 @@ pwsh -File tool/build_android.ps1 -Mode release -DartDefines 'UPDATE_BASE_URL=ht
 应用内更新代码是 **0.1.2 才引入的**。因此：
 
 - 已装 `0.1.1` 的设备**不会**自己弹出更新提示，必须手动安装一次 `0.1.2` 或更新的 APK
-- 因为 `0.1.2`、`0.1.3` 与 `0.1.1` 使用同一生产密钥签名，**直接覆盖安装即可，数据保留**
-- 已装 `0.1.2`（versionCode 3）的设备会被 `0.1.3`（versionCode 4）正常提示；从这一版起完全依赖应用内更新
+- 因为 `0.1.2`、`0.1.3`、`0.1.6` 与 `0.1.1` 使用同一生产密钥签名，**直接覆盖安装即可，数据保留**
+- 已装 `0.1.2`（versionCode 3）或 `0.1.3`（versionCode 4）的设备会被 `0.1.6`（versionCode 8）正常提示；从这一版起完全依赖应用内更新
 
-线上 `0.1.3` 的 APK SHA-256 为 `b9367e3672dc76e14ab8604e71eb571c4a3b4a73acc86f6a443c267d83bee12a`，可用 `apksigner verify --print-certs` 核对指纹是否为上表的发布证书。
+线上 `0.1.6` 的 APK SHA-256 为 `b51ee643cd9f72ce011db7c03534b9205d6a9bafba8bf8a1a3710cdcb9cc7436`，可用 `apksigner verify --print-certs` 核对指纹是否为上表的发布证书。
 
 ### 生产签名材料
 
@@ -87,10 +87,10 @@ https://你的域名/lumen/
 
 ```json
 {
-  "versionCode": 4,
-  "versionName": "0.1.3",
-  "apkUrl": "lumen-focus-0.1.3.apk",
-  "sha256": "b9367e3672dc76e14ab8604e71eb571c4a3b4a73acc86f6a443c267d83bee12a",
+  "versionCode": 8,
+  "versionName": "0.1.6",
+  "apkUrl": "lumen-focus-0.1.6.apk",
+  "sha256": "b51ee643cd9f72ce011db7c03534b9205d6a9bafba8bf8a1a3710cdcb9cc7436",
   "notes": ["重复任务提醒改由系统接续", "修复任务向下拖动排序"],
   "mandatory": false
 }
