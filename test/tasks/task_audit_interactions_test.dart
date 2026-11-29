@@ -18,6 +18,19 @@ class CompletionRepository extends FocusRepository {
 
   final completions = <({String id, bool completed})>[];
   Completer<void>? beforeCompletion;
+  final deletions = <List<String>>[];
+  Completer<void>? beforeDeletion;
+  bool failDeletion = false;
+
+  @override
+  Future<void> deleteTasks(List<String> ids) async {
+    deletions.add(List.of(ids));
+    final gate = beforeDeletion;
+    beforeDeletion = null;
+    if (gate != null) await gate.future;
+    if (failDeletion) throw StateError('Simulated task deletion failure');
+    await super.deleteTasks(ids);
+  }
 
   @override
   Future<void> setTaskCompleted(
@@ -66,6 +79,7 @@ Future<TaskAuditHarness> openTasks(
   List<FocusProject> projects = const [],
   FocusSession? session,
   FocusSchedule? schedule,
+  String locale = 'en',
 }) async {
   final database = FocusDatabase(NativeDatabase.memory());
   final repository = CompletionRepository(database);
@@ -91,7 +105,7 @@ Future<TaskAuditHarness> openTasks(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-        locale: const Locale('en'),
+        locale: Locale(locale),
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('en'), Locale('zh')],
         theme: ThemeData(colorSchemeSeed: const Color(0xffb8bef7)),
@@ -130,64 +144,166 @@ Future<void> tapUndo(WidgetTester tester) async {
   await pumpTasks(tester);
 }
 
-void main() {
-  setUpAll(() => initializeDateFormatting('en'));
+Future<void> confirmCompletion(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  expect(find.byType(AlertDialog), findsOneWidget);
+  await tester.tap(find.byKey(const ValueKey('task-complete-confirm')));
+  await tester.pump();
+}
 
-  testWidgets('R2 checkbox and snackbar undo use one transactional lifecycle', (
+void main() {
+  setUpAll(() async {
+    await initializeDateFormatting('en');
+    await initializeDateFormatting('zh');
+  });
+
+  testWidgets(
+    'confirmed circle completion and snackbar undo use one lifecycle',
+    (tester) async {
+      final harness = await openTasks(tester, [dailyTask('today')]);
+      try {
+        final gate = Completer<void>();
+        harness.repository.beforeCompletion = gate;
+        final checkbox = find.byKey(const ValueKey('task-toggle-today'));
+        await tester.tap(checkbox);
+        // A second physical tap is caught by the modal barrier, not the row.
+        await tester.tapAt(tester.getCenter(checkbox));
+        expect(harness.repository.completions, isEmpty);
+        await confirmCompletion(tester);
+        expect(harness.repository.completions, [
+          (id: 'today', completed: true),
+        ]);
+        gate.complete();
+        await pumpTasks(tester);
+        final completed = await harness.tasks(tester);
+        expect(completed, hasLength(2));
+        expect(
+          completed.singleWhere((task) => task.id == 'today').isCompleted,
+          isTrue,
+        );
+        final next = completed.singleWhere((task) => task.id != 'today');
+        expect(
+          next.reminderAt,
+          isNull,
+          reason: 'No UI path may create a midnight reminder.',
+        );
+        expect(next.generatedFromTaskId, 'today');
+        expect(
+          find.text('Daily chapter'),
+          findsNothing,
+          reason: 'Tomorrow is not another item in today\'s recurrence bucket.',
+        );
+
+        await tapUndo(tester);
+        final restored = await harness.tasks(tester);
+        expect(restored, hasLength(1));
+        expect(restored.single.id, 'today');
+        expect(restored.single.isCompleted, isFalse);
+        expect(harness.repository.completions, [
+          (id: 'today', completed: true),
+          (id: 'today', completed: false),
+        ]);
+        expect(find.text('Daily chapter'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('task-toggle-today')));
+        await confirmCompletion(tester);
+        await pumpTasks(tester);
+        final again = await harness.tasks(tester);
+        expect(again, hasLength(2));
+        expect(again.where((task) => !task.isCompleted), hasLength(1));
+        expect(again.every((task) => task.reminderAt == null), isTrue);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await harness.close(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'cancel and dismiss circle confirmation leave the task unchanged',
+    (tester) async {
+      final harness = await openTasks(tester, [dailyTask('cancel')]);
+      try {
+        final circle = find.byKey(const ValueKey('task-toggle-cancel'));
+        await tester.tap(circle);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.textContaining('not be deleted'), findsOneWidget);
+        expect(find.textContaining('Daily chapter'), findsNWidgets(2));
+        expect(harness.repository.completions, isEmpty);
+        await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+        await pumpTasks(tester);
+        expect((await harness.tasks(tester)).single.isCompleted, isFalse);
+        await tester.tap(circle);
+        await tester.pumpAndSettle();
+        await tester.tapAt(const Offset(5, 5));
+        await pumpTasks(tester);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(harness.repository.completions, isEmpty);
+        expect((await harness.tasks(tester)).single.isCompleted, isFalse);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await harness.close(tester);
+      }
+    },
+  );
+
+  testWidgets('confirmed task remains in Done and can be reopened', (
     tester,
   ) async {
-    final harness = await openTasks(tester, [dailyTask('today')]);
+    final harness = await openTasks(tester, [dailyTask('reopen')]);
     try {
-      final gate = Completer<void>();
-      harness.repository.beforeCompletion = gate;
-      final checkbox = find.byKey(const ValueKey('task-toggle-today'));
-      await tester.tap(checkbox);
-      // The old rendered row may receive a second tap before its stream update.
-      await tester.tap(checkbox);
-      expect(harness.repository.completions, [(id: 'today', completed: true)]);
-      gate.complete();
+      await tester.tap(find.byKey(const ValueKey('task-toggle-reopen')));
+      await confirmCompletion(tester);
       await pumpTasks(tester);
-      final completed = await harness.tasks(tester);
-      expect(completed, hasLength(2));
+      await tester.tap(find.text('Done').first);
+      await pumpTasks(tester);
+      expect(find.text('Daily chapter'), findsOneWidget);
+      // Action snackbars persist in this Flutter version. They must expose a
+      // dismiss control so the archive row remains reachable without Undo.
       expect(
-        completed.singleWhere((task) => task.id == 'today').isCompleted,
+        tester.widget<SnackBar>(find.byType(SnackBar)).showCloseIcon,
         isTrue,
       );
-      final next = completed.singleWhere((task) => task.id != 'today');
-      expect(
-        next.reminderAt,
-        isNull,
-        reason: 'No UI path may create a midnight reminder.',
-      );
-      expect(next.generatedFromTaskId, 'today');
-      expect(
-        find.text('Daily chapter'),
-        findsNothing,
-        reason: 'Tomorrow is not another item in today\'s recurrence bucket.',
-      );
-
-      await tapUndo(tester);
-      final restored = await harness.tasks(tester);
-      expect(restored, hasLength(1));
-      expect(restored.single.id, 'today');
-      expect(restored.single.isCompleted, isFalse);
-      expect(harness.repository.completions, [
-        (id: 'today', completed: true),
-        (id: 'today', completed: false),
-      ]);
-      expect(find.text('Daily chapter'), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('task-toggle-today')));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('task-toggle-reopen')));
       await pumpTasks(tester);
-      final again = await harness.tasks(tester);
-      expect(again, hasLength(2));
-      expect(again.where((task) => !task.isCompleted), hasLength(1));
-      expect(again.every((task) => task.reminderAt == null), isTrue);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect((await harness.tasks(tester)).single.isCompleted, isFalse);
+      expect(harness.repository.completions, [
+        (id: 'reopen', completed: true),
+        (id: 'reopen', completed: false),
+      ]);
       expect(tester.takeException(), isNull);
     } finally {
       await harness.close(tester);
     }
   });
+
+  testWidgets(
+    'Chinese completion confirmation fits a long title at large text',
+    (tester) async {
+      final task = dailyTask('long-title')
+          .copyWith(title: List.filled(12, '阅读并整理本章学习笔记').join());
+      final harness = await openTasks(tester, [task], locale: 'zh');
+      try {
+        await tester.tap(find.byKey(const ValueKey('task-toggle-long-title')));
+        await tester.pumpAndSettle();
+        expect(find.text('完成这项任务？'), findsOneWidget);
+        expect(find.textContaining('不会被删除'), findsOneWidget);
+        expect(find.text('确认完成'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(harness.repository.completions, isEmpty);
+        await tester.tap(find.text('取消'));
+        await pumpTasks(tester);
+        expect((await harness.tasks(tester)).single.isCompleted, isFalse);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await harness.close(tester);
+      }
+    },
+  );
 
   testWidgets(
     'R2 swipe completion and undo reuse an edited generated instance',
@@ -224,6 +340,7 @@ void main() {
           isFalse,
         );
         await tester.tap(find.byKey(const ValueKey('task-toggle-swipe')));
+        await confirmCompletion(tester);
         await pumpTasks(tester);
         final repeated = await harness.tasks(tester);
         expect(repeated, hasLength(2));
@@ -327,6 +444,12 @@ void main() {
           matching: find.widgetWithText(SlidableAction, 'Delete'),
         );
         await tester.tap(delete);
+        await pumpTasks(tester);
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.textContaining('descendant tasks (4)'), findsOneWidget);
+        expect(harness.repository.deletions, isEmpty);
+        expect(await harness.tasks(tester), hasLength(original.length));
+        await tester.tap(find.byKey(const ValueKey('task-delete-confirm')));
         await pumpTasks(tester);
         expect((await harness.tasks(tester)).map((task) => task.id), [
           'Orphan',

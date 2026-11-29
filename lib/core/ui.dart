@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../l10n/generated/app_localizations.dart';
 import 'glass_backdrop.dart';
+import 'haptics.dart';
+
+export 'haptics.dart' show AppHaptics, AppHapticsScope;
 
 /// Absolute panel opacity, from translucent (`.2`) to solid (`1`).
 /// The same value is used by cards and the wallpaper settings preview.
@@ -27,6 +29,7 @@ class GlassSurfaceScope extends InheritedWidget {
 }
 
 extension LumenContext on BuildContext {
+  AppHaptics get haptics => AppHapticsScope.of(this);
   AppLocalizations get l10n =>
       Localizations.of<AppLocalizations>(this, AppLocalizations) ??
       lookupAppLocalizations(
@@ -84,7 +87,7 @@ class GlassCard extends StatelessWidget {
                   ? Padding(padding: padding, child: child)
                   : InkWell(
                       onTap: () {
-                        HapticFeedback.selectionClick();
+                        context.haptics.selectionClick();
                         onTap!();
                       },
                       borderRadius: radius,

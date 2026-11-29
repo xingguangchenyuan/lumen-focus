@@ -159,39 +159,52 @@ class WallpaperStorage {
     final blurLevel = blur.clamp(0, 20).round();
     final key =
         '${choice.kind.name}_${choice.value}_${choice.colors.join('-')}_${safeWidth}_$blurLevel';
-    if (!_prepared.containsKey(key) && _prepared.length >= 10) {
+    final cached = _prepared[key];
+    if (cached != null) return cached;
+    if (_prepared.length >= 10) {
       _prepared.remove(_prepared.keys.first);
     }
-    return _prepared.putIfAbsent(key, () async {
-      final bytes = await _sourceBytes(choice);
-      final analysis = await compute(_processWallpaper, {
-        'bytes': bytes,
-        'width': safeWidth,
-        'blur': blurLevel,
-      });
-      final source = await sourceImage(choice);
-      final processed = analysis['bytes']! as Uint8List;
-      ImageProvider image;
-      if (kIsWeb) {
-        image = MemoryImage(processed);
-      } else {
-        final cache = Directory(
-          '${(await getTemporaryDirectory()).path}/wallpaper_previews',
-        );
-        await cache.create(recursive: true);
-        final filename = 'wall_${_stableHash(key)}.jpg';
-        final file = File('${cache.path}/$filename');
-        if (!await file.exists()) {
-          await file.writeAsBytes(processed, flush: true);
-        }
-        image = ResizeImage(FileImage(file), width: safeWidth);
-      }
-      return PreparedWallpaper(
-        image: image,
-        source: source,
-        regionLuminances: List<double>.from(analysis['luminances']! as List),
-      );
-    });
+    late final Future<PreparedWallpaper> preparation;
+    preparation =
+        (() async {
+          final bytes = await _sourceBytes(choice);
+          final analysis = await compute(_processWallpaper, {
+            'bytes': bytes,
+            'width': safeWidth,
+            'blur': blurLevel,
+          });
+          final source = await sourceImage(choice);
+          final processed = analysis['bytes']! as Uint8List;
+          ImageProvider image;
+          if (kIsWeb) {
+            image = MemoryImage(processed);
+          } else {
+            final cache = Directory(
+              '${(await getTemporaryDirectory()).path}/wallpaper_previews',
+            );
+            await cache.create(recursive: true);
+            final filename = 'wall_${_stableHash(key)}.jpg';
+            final file = File('${cache.path}/$filename');
+            if (!await file.exists()) {
+              await file.writeAsBytes(processed, flush: true);
+            }
+            image = ResizeImage(FileImage(file), width: safeWidth);
+          }
+          return PreparedWallpaper(
+            image: image,
+            source: source,
+            regionLuminances: List<double>.from(
+              analysis['luminances']! as List,
+            ),
+          );
+        })().onError((Object error, StackTrace stack) {
+          // A transient failure is not a cache entry. A later attempt must retry,
+          // without removing a newer preparation created after a cache reset.
+          if (identical(_prepared[key], preparation)) _prepared.remove(key);
+          Error.throwWithStackTrace(error, stack);
+        });
+    _prepared[key] = preparation;
+    return preparation;
   }
 
   Future<Map<String, String>> exportImages(

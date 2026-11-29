@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../../app/settings.dart';
 import '../../../core/ui.dart';
@@ -73,7 +72,7 @@ class _BuiltinWallpaperGridState extends State<BuiltinWallpaperGrid> {
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () {
-                    HapticFeedback.selectionClick();
+                    context.haptics.selectionClick();
                     widget.onSelected(wallpaper.choice);
                   },
                   child: Stack(

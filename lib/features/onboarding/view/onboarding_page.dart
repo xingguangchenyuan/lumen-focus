@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/settings.dart';
@@ -108,7 +107,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             );
       }
       if (_step < 2) {
-        HapticFeedback.selectionClick();
+        if (mounted) {
+          context.haptics.selectionClick();
+        }
         if (mounted) {
           setState(() {
             _step++;
@@ -135,7 +136,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         await ref
             .read(settingsProvider.notifier)
             .update((s) => s.copyWith(onboarded: true));
-        HapticFeedback.mediumImpact();
+        if (mounted) {
+          context.haptics.mediumImpact();
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -148,7 +151,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   void _back() {
     if (_busy || _transitioning || _step == 0) return;
-    HapticFeedback.selectionClick();
+    context.haptics.selectionClick();
     setState(() {
       _step--;
       _error = null;
@@ -326,7 +329,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         selected: _wallpaper,
         compact: true,
         onSelected: (choice) {
-          HapticFeedback.selectionClick();
+          context.haptics.selectionClick();
           setState(() => _wallpaper = choice);
         },
       ),
@@ -372,7 +375,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   onPressed: _goal <= 1
                       ? null
                       : () {
-                          HapticFeedback.selectionClick();
+                          context.haptics.selectionClick();
                           setState(() => _goal--);
                         },
                   icon: const Icon(Icons.remove_rounded),
@@ -401,7 +404,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   onPressed: _goal >= 20
                       ? null
                       : () {
-                          HapticFeedback.selectionClick();
+                          context.haptics.selectionClick();
                           setState(() => _goal++);
                         },
                   icon: const Icon(Icons.add_rounded),
@@ -520,7 +523,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 value: _display,
                 embedded: true,
                 onChanged: (value) {
-                  HapticFeedback.selectionClick();
+                  context.haptics.selectionClick();
                   setState(() => _display = value);
                 },
               ),

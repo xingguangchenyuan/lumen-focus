@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -111,7 +110,7 @@ class _DataBackupSheetState extends ConsumerState<DataBackupSheet> {
             : context.l10n.copy8cfb66dbea,
       );
     }
-    HapticFeedback.lightImpact();
+    context.haptics.lightImpact();
   });
 
   Future<void> _pickImport() => _run(() async {
@@ -135,7 +134,7 @@ class _DataBackupSheetState extends ConsumerState<DataBackupSheet> {
     final bundle = ref.read(backupServiceProvider).inspect(bytes.takeBytes());
     if (!mounted) return;
     setState(() => _pending = bundle);
-    HapticFeedback.selectionClick();
+    context.haptics.selectionClick();
   });
 
   Future<void> _restore() => _run(() async {
@@ -147,7 +146,7 @@ class _DataBackupSheetState extends ConsumerState<DataBackupSheet> {
       _pending = null;
       _status = context.l10n.copya54376ee37;
     });
-    HapticFeedback.mediumImpact();
+    context.haptics.mediumImpact();
   });
 
   Future<void> _clear() => _run(() async {
@@ -160,7 +159,7 @@ class _DataBackupSheetState extends ConsumerState<DataBackupSheet> {
       _clearMode = false;
       _status = context.l10n.copya6ec18e391;
     });
-    HapticFeedback.vibrate();
+    context.haptics.vibrate();
   });
 
   Widget _action(

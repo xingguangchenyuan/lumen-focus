@@ -878,5 +878,144 @@
   "recoveryRequiredTitle": "Restore your data first",
   "recoveryRequiredMessage": "The previous data replacement did not finish. Editing and timers are temporarily paused to protect your records. Retry recovery before continuing.",
   "recoveryRetry": "Retry recovery",
-  "recoveryRetryFailed": "Recovery could not finish. Check available device storage and try again, or reopen the app."
+  "recoveryRetryFailed": "Recovery could not finish. Check available device storage and try again, or reopen the app.",
+  "taskCompleteConfirmTitle": "Complete this task?",
+  "taskCompleteConfirmMessage": "“{title}” will move to Done, not be deleted. You can reopen it from Done or undo immediately after completing it.",
+  "@taskCompleteConfirmMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskCompleteConfirmAction": "Mark complete",
+  "taskSearchAction": "Search",
+  "taskBulkAction": "Organize",
+  "taskSelectResults": "Select results",
+  "taskSearchHint": "Search task titles or notes",
+  "taskClearSearch": "Clear search",
+  "taskSearchScope": "Across all dates and completed tasks: {count} results; list filter still applies",
+  "@taskSearchScope": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskSearchEmpty": "No matching tasks. Try another search or list.",
+  "taskHistoryUnknown": "Completion date not recorded",
+  "taskLoadHistory": "Showing {shown}/{total}; load more",
+  "@taskLoadHistory": {
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskSelectedCount": "{count} selected",
+  "@taskSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMoveProject": "Move to list",
+  "taskChangeDate": "Change date",
+  "taskMoveProjectHelp": "Moves {count} tasks, including all descendants. An unselected parent may be detached when moving to a different list.",
+  "@taskMoveProjectHelp": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskNoProject": "No list",
+  "taskChangeDateHelp": "Only selected tasks change. Deadline times are preserved; existing reminders move by the same calendar days, keeping their times and advance notice. No reminder is added.",
+  "taskDateToday": "Today",
+  "taskDateTomorrow": "Tomorrow",
+  "taskDatePick": "Choose date…",
+  "taskDateClear": "Remove date and reminder",
+  "taskRecurringKeepDate": "Repeating tasks need an occurrence date. Edit their details individually.",
+  "taskOrganizedCount": "Organized {count} tasks",
+  "@taskOrganizedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskSelectTask": "Select task: {title}",
+  "@taskSelectTask": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskNextRuleDate": "Next: {date}",
+  "@taskNextRuleDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "licenseExplanation": "These notices come from application dependencies, indirect dependencies, and components such as the Flutter engine and fonts. One component can contain many different copyright notices. They are grouped here without removing the full text.",
+  "licenseSearchHint": "Search components or license text",
+  "licenseSummary": "{components} components · {notices} distinct notices",
+  "@licenseSummary": {
+    "placeholders": {
+      "components": {
+        "type": "int"
+      },
+      "notices": {
+        "type": "int"
+      }
+    }
+  },
+  "licenseSearchEmpty": "No matching license notices",
+  "licenseNoticeCount": "{count} license notices",
+  "@licenseNoticeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "licenseNoticeTitle": "Notice {number}",
+  "@licenseNoticeTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "taskSearchResults": "Search results",
+  "taskSelectionHint": "Tap tasks to select",
+  "taskBrowseHint": "Swipe actions · Hold to select",
+  "taskReorderHint": "Swipe actions · Drag handles to reorder",
+  "taskDeleteConfirmTitle": "Delete task?",
+  "taskDeleteConfirmMessage": "“{title}” will be removed from the task list. This is not marking it complete.",
+  "@taskDeleteConfirmMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskDeleteDescendants": "All descendant tasks ({count}) will also be deleted, including tasks not currently shown.",
+  "@taskDeleteDescendants": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskDeleteRecurringWarning": "For repeating tasks, only these occurrences are deleted. This does not disable the repeat rule.",
+  "taskDeleteHistoryAndUndo": "Existing focus records are kept. You can undo using the message shown after deletion.",
+  "taskDeleteChanged": "Tasks changed. Please review and confirm deletion again."
 }

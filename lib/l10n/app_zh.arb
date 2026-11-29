@@ -545,5 +545,144 @@
   "recoveryRequiredTitle": "需要先恢复数据",
   "recoveryRequiredMessage": "上次数据替换尚未完成。为保护现有记录，计时和编辑已暂时停止。请先重试恢复，再继续使用。",
   "recoveryRetry": "重试恢复",
-  "recoveryRetryFailed": "恢复暂时未完成。请检查设备剩余存储空间后重试，或重新打开应用。"
+  "recoveryRetryFailed": "恢复暂时未完成。请检查设备剩余存储空间后重试，或重新打开应用。",
+  "taskCompleteConfirmTitle": "完成这项任务？",
+  "taskCompleteConfirmMessage": "“{title}”将移至“已完成”，不会被删除。你可以在“已完成”中恢复，也可以在完成后立即撤销。",
+  "@taskCompleteConfirmMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskCompleteConfirmAction": "确认完成",
+  "taskSearchAction": "搜索",
+  "taskBulkAction": "批量整理",
+  "taskSelectResults": "全选当前结果",
+  "taskSearchHint": "搜索任务名称或备注",
+  "taskClearSearch": "清空搜索",
+  "taskSearchScope": "跨日期及已完成任务搜索 · {count} 项，保留清单筛选",
+  "@taskSearchScope": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskSearchEmpty": "没有匹配的任务，试试其他关键词或清单。",
+  "taskHistoryUnknown": "完成日期未记录",
+  "taskLoadHistory": "已显示 {shown}/{total} 项，加载更多",
+  "@taskLoadHistory": {
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "taskSelectedCount": "已选择 {count} 项",
+  "@taskSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskMoveProject": "移动清单",
+  "taskChangeDate": "调整日期",
+  "taskMoveProjectHelp": "将移动 {count} 项任务（包含全部子任务）。移至不同于父任务的清单时，可能解除与未选中父任务的关联。",
+  "@taskMoveProjectHelp": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskNoProject": "不属于任何清单",
+  "taskChangeDateHelp": "只调整选中任务。保留截止时刻；已有提醒随日期一起平移，并保留原时刻及提前天数。不会新建提醒。",
+  "taskDateToday": "今天",
+  "taskDateTomorrow": "明天",
+  "taskDatePick": "选择日期…",
+  "taskDateClear": "移除日期及提醒",
+  "taskRecurringKeepDate": "重复任务需要保留发生日期，可进入详情单独调整。",
+  "taskOrganizedCount": "已整理 {count} 项任务",
+  "@taskOrganizedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskSelectTask": "选择任务：{title}",
+  "@taskSelectTask": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskNextRuleDate": "下次：{date}",
+  "@taskNextRuleDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "licenseExplanation": "这些声明来自应用依赖、间接依赖，以及 Flutter 引擎和字体等组件。同一组件可能包含多份不同版权声明；这里按组件归类，完整原文均保留。",
+  "licenseSearchHint": "搜索组件或许可内容",
+  "licenseSummary": "{components} 个组件 · {notices} 份不同声明",
+  "@licenseSummary": {
+    "placeholders": {
+      "components": {
+        "type": "int"
+      },
+      "notices": {
+        "type": "int"
+      }
+    }
+  },
+  "licenseSearchEmpty": "没有匹配的许可声明",
+  "licenseNoticeCount": "{count} 份许可声明",
+  "@licenseNoticeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "licenseNoticeTitle": "声明 {number}",
+  "@licenseNoticeTitle": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "taskSearchResults": "搜索结果",
+  "taskSelectionHint": "点选任务，可多选",
+  "taskBrowseHint": "侧滑操作 · 长按多选",
+  "taskReorderHint": "侧滑操作 · 拖动手柄排序",
+  "taskDeleteConfirmTitle": "删除任务？",
+  "taskDeleteConfirmMessage": "“{title}”将从任务列表中删除，而不是标记为完成。",
+  "@taskDeleteConfirmMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskDeleteDescendants": "同时删除全部 {count} 个下级任务（包括当前未显示的任务）。",
+  "@taskDeleteDescendants": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskDeleteRecurringWarning": "涉及的重复任务仅删除本次实例，不会停用重复规则。",
+  "taskDeleteHistoryAndUndo": "已有专注记录会保留。删除后可通过底部提示撤销。",
+  "taskDeleteChanged": "任务已发生变化，请检查后重新确认删除。"
 }

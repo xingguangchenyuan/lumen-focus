@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/settings.dart';
@@ -57,7 +56,7 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
 
   WallpaperChoice get _choice => _isBreak ? _rest : _focus;
   void _select(WallpaperChoice value) {
-    HapticFeedback.selectionClick();
+    context.haptics.selectionClick();
     setState(() {
       if (_isBreak) {
         _rest = value;

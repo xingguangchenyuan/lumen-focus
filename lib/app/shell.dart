@@ -135,7 +135,7 @@ class _LumenShellState extends ConsumerState<LumenShell> {
                               index: navigation.currentIndex,
                               onSelect: (index) {
                                 if (index == navigation.currentIndex) return;
-                                if (vibration) HapticFeedback.selectionClick();
+                                if (vibration) context.haptics.selectionClick();
                                 navigation.goBranch(index);
                               },
                             ),

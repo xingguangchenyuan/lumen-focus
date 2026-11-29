@@ -1778,4 +1778,163 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get recoveryRetryFailed =>
       'Recovery could not finish. Check available device storage and try again, or reopen the app.';
+
+  @override
+  String get taskCompleteConfirmTitle => 'Complete this task?';
+
+  @override
+  String taskCompleteConfirmMessage(String title) {
+    return '“$title” will move to Done, not be deleted. You can reopen it from Done or undo immediately after completing it.';
+  }
+
+  @override
+  String get taskCompleteConfirmAction => 'Mark complete';
+
+  @override
+  String get taskSearchAction => 'Search';
+
+  @override
+  String get taskBulkAction => 'Organize';
+
+  @override
+  String get taskSelectResults => 'Select results';
+
+  @override
+  String get taskSearchHint => 'Search task titles or notes';
+
+  @override
+  String get taskClearSearch => 'Clear search';
+
+  @override
+  String taskSearchScope(int count) {
+    return 'Across all dates and completed tasks: $count results; list filter still applies';
+  }
+
+  @override
+  String get taskSearchEmpty =>
+      'No matching tasks. Try another search or list.';
+
+  @override
+  String get taskHistoryUnknown => 'Completion date not recorded';
+
+  @override
+  String taskLoadHistory(int shown, int total) {
+    return 'Showing $shown/$total; load more';
+  }
+
+  @override
+  String taskSelectedCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get taskMoveProject => 'Move to list';
+
+  @override
+  String get taskChangeDate => 'Change date';
+
+  @override
+  String taskMoveProjectHelp(int count) {
+    return 'Moves $count tasks, including all descendants. An unselected parent may be detached when moving to a different list.';
+  }
+
+  @override
+  String get taskNoProject => 'No list';
+
+  @override
+  String get taskChangeDateHelp =>
+      'Only selected tasks change. Deadline times are preserved; existing reminders move by the same calendar days, keeping their times and advance notice. No reminder is added.';
+
+  @override
+  String get taskDateToday => 'Today';
+
+  @override
+  String get taskDateTomorrow => 'Tomorrow';
+
+  @override
+  String get taskDatePick => 'Choose date…';
+
+  @override
+  String get taskDateClear => 'Remove date and reminder';
+
+  @override
+  String get taskRecurringKeepDate =>
+      'Repeating tasks need an occurrence date. Edit their details individually.';
+
+  @override
+  String taskOrganizedCount(int count) {
+    return 'Organized $count tasks';
+  }
+
+  @override
+  String taskSelectTask(String title) {
+    return 'Select task: $title';
+  }
+
+  @override
+  String taskNextRuleDate(String date) {
+    return 'Next: $date';
+  }
+
+  @override
+  String get licenseExplanation =>
+      'These notices come from application dependencies, indirect dependencies, and components such as the Flutter engine and fonts. One component can contain many different copyright notices. They are grouped here without removing the full text.';
+
+  @override
+  String get licenseSearchHint => 'Search components or license text';
+
+  @override
+  String licenseSummary(int components, int notices) {
+    return '$components components · $notices distinct notices';
+  }
+
+  @override
+  String get licenseSearchEmpty => 'No matching license notices';
+
+  @override
+  String licenseNoticeCount(int count) {
+    return '$count license notices';
+  }
+
+  @override
+  String licenseNoticeTitle(int number) {
+    return 'Notice $number';
+  }
+
+  @override
+  String get taskSearchResults => 'Search results';
+
+  @override
+  String get taskSelectionHint => 'Tap tasks to select';
+
+  @override
+  String get taskBrowseHint => 'Swipe actions · Hold to select';
+
+  @override
+  String get taskReorderHint => 'Swipe actions · Drag handles to reorder';
+
+  @override
+  String get taskDeleteConfirmTitle => 'Delete task?';
+
+  @override
+  String taskDeleteConfirmMessage(String title) {
+    return '“$title” will be removed from the task list. This is not marking it complete.';
+  }
+
+  @override
+  String taskDeleteDescendants(int count) {
+    return 'All descendant tasks ($count) will also be deleted, including tasks not currently shown.';
+  }
+
+  @override
+  String get taskDeleteRecurringWarning =>
+      'For repeating tasks, only these occurrences are deleted. This does not disable the repeat rule.';
+
+  @override
+  String get taskDeleteHistoryAndUndo =>
+      'Existing focus records are kept. You can undo using the message shown after deletion.';
+
+  @override
+  String get taskDeleteChanged =>
+      'Tasks changed. Please review and confirm deletion again.';
 }

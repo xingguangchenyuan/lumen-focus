@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_use_of_visible_for_testing_member
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -36,6 +37,8 @@ class _PermissionService extends AppUpdateService {
   bool failSettings = false;
   bool stallFirstDownload = false;
   bool failFirstDownload = false;
+  bool failPermissionCheck = false;
+  Completer<bool>? nextPermissionCheck;
   int permissionChecks = 0;
   int settingsOpened = 0;
   int downloads = 0;
@@ -45,6 +48,10 @@ class _PermissionService extends AppUpdateService {
   @override
   Future<bool> canInstall() async {
     permissionChecks++;
+    final pending = nextPermissionCheck;
+    nextPermissionCheck = null;
+    if (pending != null) return pending.future;
+    if (failPermissionCheck) throw StateError('permission IPC unavailable');
     return allowed;
   }
 
@@ -137,6 +144,163 @@ Future<void> _pressPrimary(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets(
+    'returning from install settings refreshes the button without restarting or downloading',
+    (tester) async {
+      final service = _PermissionService();
+      final container = await _open(tester, service);
+      await _pressPrimary(tester);
+      await _pressPrimary(tester);
+      expect(service.settingsOpened, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      service.allowed = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(container.read(updateProvider).installPermissionMissing, isFalse);
+      expect(container.read(updateProvider).errorCode, isNull);
+      expect(find.widgetWithText(FilledButton, 'Install now'), findsOneWidget);
+      expect(
+        service.installs,
+        isEmpty,
+        reason: 'Returning should not install without a user tap.',
+      );
+      await _pressPrimary(tester);
+      expect(service.installs, [_path]);
+      expect(service.settingsOpened, 1);
+      expect(service.downloads, 0);
+    },
+  );
+
+  testWidgets(
+    'returning without granting permission never reopens settings automatically',
+    (tester) async {
+      final service = _PermissionService();
+      final container = await _open(tester, service);
+      await _pressPrimary(tester);
+      await _pressPrimary(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(service.settingsOpened, 1);
+      expect(service.installs, isEmpty);
+      expect(container.read(updateProvider).packagePath, _path);
+      expect(
+        find.widgetWithText(FilledButton, 'Allow installs'),
+        findsOneWidget,
+      );
+      service.allowed = true;
+      await _pressPrimary(tester);
+      expect(service.installs, [_path]);
+      expect(service.settingsOpened, 1);
+    },
+  );
+
+  testWidgets(
+    'cancelling the system installer retains the package for another explicit install',
+    (tester) async {
+      final service = _PermissionService()..allowed = true;
+      final container = await _open(tester, service);
+      await _pressPrimary(tester);
+      expect(container.read(updateProvider).phase, UpdatePhase.ready);
+      expect(container.read(updateProvider).packagePath, _path);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(service.installs, [
+        _path,
+      ], reason: 'Resume must not loop into the installer.');
+      await _pressPrimary(tester);
+      expect(service.installs, [_path, _path]);
+      expect(service.downloads, 0);
+    },
+  );
+
+  testWidgets(
+    'stale denied refresh cannot overwrite a newer successful manual permission check',
+    (tester) async {
+      final service = _PermissionService();
+      final container = await _open(tester, service);
+      final controller = container.read(updateProvider.notifier);
+      final gate = Completer<bool>();
+      service.nextPermissionCheck = gate;
+      final pending = controller.refreshInstallPermission();
+      service.allowed = true;
+      await controller.install();
+      gate.complete(false);
+      await pending;
+      expect(container.read(updateProvider).installPermissionMissing, isFalse);
+      expect(container.read(updateProvider).errorCode, isNull);
+      expect(service.installs, [_path]);
+    },
+  );
+
+  testWidgets(
+    'reset during a permission refresh never restores a stale package',
+    (tester) async {
+      final service = _PermissionService();
+      final container = await _open(tester, service);
+      final controller = container.read(updateProvider.notifier);
+      final gate = Completer<bool>();
+      service.nextPermissionCheck = gate;
+      final pending = controller.refreshInstallPermission();
+      controller.reset();
+      gate.complete(false);
+      await pending;
+      expect(container.read(updateProvider).phase, UpdatePhase.idle);
+      expect(container.read(updateProvider).packagePath, isNull);
+      expect(service.settingsOpened, 0);
+    },
+  );
+
+  testWidgets(
+    'reset during manual permission checking never launches a stale installer',
+    (tester) async {
+      final service = _PermissionService();
+      final container = await _open(tester, service);
+      final controller = container.read(updateProvider.notifier);
+      final gate = Completer<bool>();
+      service.nextPermissionCheck = gate;
+      final pending = controller.install();
+      controller.reset();
+      gate.complete(true);
+      await pending;
+      expect(container.read(updateProvider).phase, UpdatePhase.idle);
+      expect(service.installs, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'permission refresh IPC failure keeps the APK and manual install remains retryable',
+    (tester) async {
+      final service = _PermissionService();
+      final container = await _open(tester, service);
+      await _pressPrimary(tester);
+      service.failPermissionCheck = true;
+      await container.read(updateProvider.notifier).refreshInstallPermission();
+      expect(container.read(updateProvider).packagePath, _path);
+      expect(service.settingsOpened, 0);
+      service
+        ..failPermissionCheck = false
+        ..allowed = true;
+      await _pressPrimary(tester);
+      expect(service.installs, [_path]);
+      expect(container.read(updateProvider).installPermissionMissing, isFalse);
+    },
+  );
+
+  testWidgets(
+    'resume without a downloaded APK never asks for install permission',
+    (tester) async {
+      final service = _PermissionService();
+      await _open(tester, service, available: true);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(service.permissionChecks, 0);
+      expect(service.settingsOpened, 0);
+    },
+  );
+
   // Migrated from artifacts/audit-20261125/review_regressions_test.dart A4.
   testWidgets(
     'A4 granting permission makes the next primary click install the same APK',
@@ -155,9 +319,9 @@ void main() {
       await _pressPrimary(tester);
       expect(service.installs, [_path]);
       expect(service.settingsOpened, 1);
-      expect(service.permissionChecks, 3);
+      expect(service.permissionChecks, 4);
       expect(service.downloads, 0);
-      expect(container.read(updateProvider).phase, UpdatePhase.idle);
+      expect(container.read(updateProvider).phase, UpdatePhase.ready);
     },
   );
 
@@ -212,7 +376,7 @@ void main() {
       service.failInstall = false;
       await _pressPrimary(tester);
       expect(service.installs, [_path, _path]);
-      expect(container.read(updateProvider).phase, UpdatePhase.idle);
+      expect(container.read(updateProvider).phase, UpdatePhase.ready);
     },
   );
 

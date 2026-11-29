@@ -149,7 +149,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
       if (claimed &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         final settings = ref.read(settingsProvider);
-        if (settings.vibration) HapticFeedback.heavyImpact();
+        if (settings.vibration) context.haptics.heavyImpact();
         await ref.read(soundProvider.notifier).playAlert(settings.alertSound);
       }
       _playedCompletion = completion.id;
@@ -219,7 +219,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
 
   Future<void> _toggle() async {
     final settings = ref.read(settingsProvider);
-    if (settings.vibration) HapticFeedback.mediumImpact();
+    if (settings.vibration) context.haptics.mediumImpact();
     final accepted = await ref.read(timerProvider.notifier).toggle();
     if (!accepted && mounted) {
       final timer = ref.read(timerProvider);
@@ -884,7 +884,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
                       ? null
                       : () {
                           if (settings.vibration) {
-                            HapticFeedback.selectionClick();
+                            context.haptics.selectionClick();
                           }
                           ref.read(timerProvider.notifier).skip();
                         },

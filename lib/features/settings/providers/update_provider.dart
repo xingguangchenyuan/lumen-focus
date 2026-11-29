@@ -101,6 +101,7 @@ class UpdateController extends Notifier<UpdateState> {
   bool _checking = false;
   bool _installing = false;
   int _generation = 0;
+  int _permissionGeneration = 0;
   UpdateDownloadCancellation? _downloadCancellation;
 
   AppUpdateService get _service => ref.read(appUpdateServiceProvider);
@@ -255,15 +256,58 @@ class UpdateController extends Notifier<UpdateState> {
 
   Future<void> retry() => state.manifest != null ? download() : checkNow();
 
+  /// Refresh after returning from Android settings, without reopening settings
+  /// or launching an installer automatically. Ignore stale reads after a reset,
+  /// another permission check, or a user-initiated installation.
+  Future<void> refreshInstallPermission() async {
+    final path = state.packagePath;
+    if (path == null || state.phase != UpdatePhase.ready || _installing) return;
+    final generation = _generation;
+    final permissionGeneration = ++_permissionGeneration;
+    try {
+      final allowed = await _service.canInstall();
+      if (!ref.mounted ||
+          generation != _generation ||
+          permissionGeneration != _permissionGeneration ||
+          state.packagePath != path ||
+          state.phase != UpdatePhase.ready ||
+          _installing) {
+        return;
+      }
+      state = UpdateState(
+        phase: UpdatePhase.ready,
+        manifest: state.manifest,
+        packagePath: path,
+        progress: 1,
+        manual: state.manual,
+        installPermissionMissing: !allowed,
+        errorCode: !allowed
+            ? 'update_install_permission'
+            : state.errorCode == 'update_install_permission'
+            ? null
+            : state.errorCode,
+      );
+    } on Object {
+      // A failed IPC is not a denial. Keep the package and allow a fresh check
+      // on the next primary-button press instead of opening settings in a loop.
+    }
+  }
+
   /// Every primary-button press checks the current platform permission. The
   /// previous denial only controls the message, never whether installation runs.
   Future<void> install() async {
     final path = state.packagePath;
     if (path == null || _installing) return;
     _installing = true;
+    ++_permissionGeneration;
+    final generation = _generation;
     try {
       final allowed = await _service.canInstall();
-      if (!ref.mounted || state.packagePath != path) return;
+      if (!ref.mounted ||
+          generation != _generation ||
+          state.packagePath != path) {
+        return;
+      }
       if (!allowed) {
         final openSettings = state.installPermissionMissing;
         state = state.copyWith(
@@ -282,11 +326,14 @@ class UpdateController extends Notifier<UpdateState> {
         manual: state.manual,
       );
       await _service.install(path);
-      if (ref.mounted && state.packagePath == path) {
-        state = const UpdateState();
-      }
+      // Starting Android's installer does not mean the update was installed:
+      // the user may cancel. Keep the verified package available for retry.
     } on Object {
-      if (!ref.mounted || state.packagePath != path) return;
+      if (!ref.mounted ||
+          generation != _generation ||
+          state.packagePath != path) {
+        return;
+      }
       state = state.copyWith(
         phase: UpdatePhase.ready,
         errorCode: 'update_install_failed',

@@ -92,6 +92,64 @@ void main() {
     expect(cache.listSync().whereType<File>(), isEmpty);
   }
 
+  test('a new updater reuses the same checksum-verified APK without another HTTP request', () async {
+    final bytes = utf8.encode('previously downloaded and verified APK');
+    final firstClient = _Client(
+      (_) async => http.StreamedResponse(Stream.value(bytes), 200),
+    );
+    final path = await service(firstClient).downloadApk(_manifest(bytes));
+    expect(firstClient.requests, hasLength(1));
+    File('$path.part').writeAsStringSync('stale partial transfer');
+    final reopenedClient = _Client(
+      (_) async => throw StateError('must not download again'),
+    );
+    final progress = <(int, int?)>[];
+    final reused = await service(reopenedClient).downloadApk(
+      _manifest(bytes),
+      onProgress: (received, total) => progress.add((received, total)),
+    );
+    expect(reused, path);
+    expect(reopenedClient.requests, isEmpty);
+    expect(File(path).readAsBytesSync(), bytes);
+    expect(File('$path.part').existsSync(), isFalse);
+    expect(progress, [(bytes.length, bytes.length)]);
+  });
+
+  test(
+    'a corrupt or outdated same-version cache is re-downloaded and verified',
+    () async {
+      final bytes = utf8.encode('current server package');
+      final path = '${cache.path}/lumen-focus-4.apk';
+      File(path).writeAsStringSync('old or corrupt cached package');
+      final client = _Client(
+        (_) async => http.StreamedResponse(Stream.value(bytes), 200),
+      );
+      expect(await service(client).downloadApk(_manifest(bytes)), path);
+      expect(client.requests, hasLength(1));
+      expect(File(path).readAsBytesSync(), bytes);
+    },
+  );
+
+  test('cancelling cache reuse never returns an APK or deletes the previously verified file', () async {
+    final bytes = utf8.encode('verified cache');
+    final path = '${cache.path}/lumen-focus-4.apk';
+    File(path).writeAsBytesSync(bytes);
+    final client = _Client(
+      (_) async => throw StateError('no transfer expected'),
+    );
+    final cancellation = UpdateDownloadCancellation();
+    await expectLater(
+      service(client).downloadApk(
+        _manifest(bytes),
+        cancellation: cancellation,
+        onProgress: (_, _) => cancellation.cancel(),
+      ),
+      _failsWith('update_cancelled'),
+    );
+    expect(client.requests, isEmpty);
+    expect(File(path).readAsBytesSync(), bytes);
+  });
+
   test('A5 headers without bytes time out, abort, and remove part', () async {
     final body = _Body();
     addTearDown(body.close);

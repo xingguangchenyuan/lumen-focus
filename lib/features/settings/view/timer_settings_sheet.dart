@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/settings.dart';
@@ -56,7 +55,9 @@ class _TimerSettingsSheetState extends ConsumerState<TimerSettingsSheet> {
               longBreakEvery: settings.longBreakEvery,
             ),
           );
-      HapticFeedback.mediumImpact();
+      if (mounted) {
+        context.haptics.mediumImpact();
+      }
       if (!mounted) return;
       _name.clear();
       setState(() {
@@ -76,7 +77,9 @@ class _TimerSettingsSheetState extends ConsumerState<TimerSettingsSheet> {
     final repository = ref.read(repositoryProvider);
     try {
       await repository.deletePreset(preset.id);
-      HapticFeedback.vibrate();
+      if (mounted) {
+        context.haptics.vibrate();
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -140,7 +143,7 @@ class _TimerSettingsSheetState extends ConsumerState<TimerSettingsSheet> {
                   vertical: 12,
                 ),
                 onSelected: (_) {
-                  HapticFeedback.selectionClick();
+                  context.haptics.selectionClick();
                   _update(
                     (s) => s.copyWith(
                       focusMinutes: preset.$2,
@@ -219,7 +222,7 @@ class _TimerSettingsSheetState extends ConsumerState<TimerSettingsSheet> {
                       settings.longBreakMinutes == preset.longBreakMinutes &&
                       settings.longBreakEvery == preset.longBreakEvery,
                   onPressed: () {
-                    HapticFeedback.selectionClick();
+                    context.haptics.selectionClick();
                     _update(
                       (s) => s.copyWith(
                         focusMinutes: preset.focusMinutes,

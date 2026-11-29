@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui.dart';
@@ -30,7 +29,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
   void _move(int delta) {
     final next = shiftPeriod(_period, _anchor, delta);
     if (periodRange(_period, next).start.isAfter(DateTime.now())) return;
-    HapticFeedback.selectionClick();
+    context.haptics.selectionClick();
     setState(() {
       _anchor = next;
       _recordLimit = 30;
@@ -190,7 +189,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
                         onTap: () {
-                          HapticFeedback.selectionClick();
+                          context.haptics.selectionClick();
                           setState(() {
                             _period = period;
                             _recordLimit = 30;

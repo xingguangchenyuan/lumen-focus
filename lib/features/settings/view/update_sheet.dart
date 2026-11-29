@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,11 +9,41 @@ import '../widgets/settings_controls.dart';
 
 /// In-app update sheet. Every state is reachable without blocking the app: a
 /// failed check only ever shows a quiet message inside this sheet.
-class UpdateSheet extends ConsumerWidget {
+class UpdateSheet extends ConsumerStatefulWidget {
   const UpdateSheet({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<UpdateSheet> createState() => _UpdateSheetState();
+}
+
+class _UpdateSheetState extends ConsumerState<UpdateSheet>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(updateProvider).installPermissionMissing) {
+        unawaited(ref.read(updateProvider.notifier).refreshInstallPermission());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(updateProvider.notifier).refreshInstallPermission());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(updateProvider);
     final controller = ref.read(updateProvider.notifier);
     final manifest = state.manifest;

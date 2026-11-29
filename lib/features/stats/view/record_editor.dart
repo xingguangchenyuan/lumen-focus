@@ -267,7 +267,9 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
               intervals: intervals,
             );
       await ref.read(repositoryProvider).saveSession(record);
-      HapticFeedback.mediumImpact();
+      if (mounted) {
+        context.haptics.mediumImpact();
+      }
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) {

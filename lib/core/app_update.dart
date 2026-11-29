@@ -342,6 +342,31 @@ class AppUpdateService {
       );
       partial = File('${target.path}.part');
       if (await partial.exists()) await partial.delete();
+      // Permission screens or process recreation must not require another APK
+      // transfer. Trust a cached file only after checking the current manifest's
+      // size limit and SHA-256 again; a partial or corrupt file is never reused.
+      if (await target.exists()) {
+        try {
+          final length = await target.length();
+          if (length > 0 && length <= _maxApkBytes) {
+            final digest = await whileActive(
+              sha256.bind(target.openRead().timeout(_requestTimeout)).first,
+            );
+            throwIfStopped();
+            if (digest.toString() == manifest.sha256) {
+              onProgress?.call(length, length);
+              if (cancellation?.isCancelled ?? false) {
+                throw const UpdateException('update_cancelled');
+              }
+              throwIfStopped();
+              succeeded = true;
+              return target.path;
+            }
+          }
+        } on FileSystemException {
+          // Cache eviction/read failure falls back to a fresh verified download.
+        }
+      }
       throwIfStopped();
 
       final request = http.AbortableRequest(

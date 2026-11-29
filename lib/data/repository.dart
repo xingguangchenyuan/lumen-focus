@@ -7,6 +7,7 @@ import 'database.dart';
 import 'models.dart';
 import 'recurrence.dart';
 import 'snapshot.dart';
+import 'task_organization.dart';
 
 /// The application-facing store. UI and platform integrations never use SQL rows.
 class FocusRepository {
@@ -327,6 +328,79 @@ class FocusRepository {
       }
       if (value.parentId != null) await _markTaskTouched(value.parentId!);
     }
+  });
+
+  /// Read fresh rows and change only organization fields in one transaction.
+  /// Moving a parent includes all descendants. A moved root is detached from an
+  /// unselected parent so an inherited project cannot silently undo the move.
+  Future<int> organizeTasks(
+    Iterable<String> ids, {
+    bool moveProject = false,
+    String? projectId,
+    bool changeDate = false,
+    DateTime? dueDay,
+  }) => database.transaction(() async {
+    if (!moveProject && !changeDate) return 0;
+    final current = (await _taskQuery().get()).map(_task).toList();
+    final selected = ids.toSet().intersection(
+      current.map((task) => task.id).toSet(),
+    );
+    if (selected.isEmpty) return 0;
+    if (moveProject &&
+        projectId != null &&
+        !(await _projectQuery().get()).any(
+          (project) => project.id == projectId,
+        )) {
+      throw StateError('Project no longer exists');
+    }
+    final moved = {...selected};
+    if (moveProject) {
+      final children = <String, List<String>>{};
+      for (final task in current) {
+        final parent = task.parentId;
+        if (parent != null) (children[parent] ??= []).add(task.id);
+      }
+      final pending = selected.toList();
+      while (pending.isNotEmpty) {
+        final id = pending.removeLast();
+        for (final child in children[id] ?? const <String>[]) {
+          if (moved.add(child)) pending.add(child);
+        }
+      }
+    }
+    final byId = {for (final task in current) task.id: task};
+    String? parentProjectOf(FocusTask task) {
+      var parent = byId[task.parentId];
+      final visited = <String>{task.id};
+      while (parent != null && visited.add(parent.id)) {
+        if (parent.projectId != null) return parent.projectId;
+        parent = byId[parent.parentId];
+      }
+      return null;
+    }
+
+    final updated = <FocusTask>[];
+    for (final task in current) {
+      if (!moved.contains(task.id)) continue;
+      var next = task;
+      if (moveProject) {
+        next = next.copyWith(
+          projectId: projectId,
+          parentId:
+              moved.contains(task.parentId) ||
+                  (task.projectId != null && task.projectId == projectId) ||
+                  parentProjectOf(task) == projectId
+              ? task.parentId
+              : null,
+        );
+      }
+      if (changeDate && selected.contains(task.id)) {
+        next = taskWithDueDay(next, dueDay);
+      }
+      updated.add(next);
+    }
+    await saveTasks(updated);
+    return updated.length;
   });
 
   Future<void> deleteTask(String id) => deleteTasks([id]);

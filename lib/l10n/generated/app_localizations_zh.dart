@@ -1713,4 +1713,158 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recoveryRetryFailed => '恢复暂时未完成。请检查设备剩余存储空间后重试，或重新打开应用。';
+
+  @override
+  String get taskCompleteConfirmTitle => '完成这项任务？';
+
+  @override
+  String taskCompleteConfirmMessage(String title) {
+    return '“$title”将移至“已完成”，不会被删除。你可以在“已完成”中恢复，也可以在完成后立即撤销。';
+  }
+
+  @override
+  String get taskCompleteConfirmAction => '确认完成';
+
+  @override
+  String get taskSearchAction => '搜索';
+
+  @override
+  String get taskBulkAction => '批量整理';
+
+  @override
+  String get taskSelectResults => '全选当前结果';
+
+  @override
+  String get taskSearchHint => '搜索任务名称或备注';
+
+  @override
+  String get taskClearSearch => '清空搜索';
+
+  @override
+  String taskSearchScope(int count) {
+    return '跨日期及已完成任务搜索 · $count 项，保留清单筛选';
+  }
+
+  @override
+  String get taskSearchEmpty => '没有匹配的任务，试试其他关键词或清单。';
+
+  @override
+  String get taskHistoryUnknown => '完成日期未记录';
+
+  @override
+  String taskLoadHistory(int shown, int total) {
+    return '已显示 $shown/$total 项，加载更多';
+  }
+
+  @override
+  String taskSelectedCount(int count) {
+    return '已选择 $count 项';
+  }
+
+  @override
+  String get taskMoveProject => '移动清单';
+
+  @override
+  String get taskChangeDate => '调整日期';
+
+  @override
+  String taskMoveProjectHelp(int count) {
+    return '将移动 $count 项任务（包含全部子任务）。移至不同于父任务的清单时，可能解除与未选中父任务的关联。';
+  }
+
+  @override
+  String get taskNoProject => '不属于任何清单';
+
+  @override
+  String get taskChangeDateHelp =>
+      '只调整选中任务。保留截止时刻；已有提醒随日期一起平移，并保留原时刻及提前天数。不会新建提醒。';
+
+  @override
+  String get taskDateToday => '今天';
+
+  @override
+  String get taskDateTomorrow => '明天';
+
+  @override
+  String get taskDatePick => '选择日期…';
+
+  @override
+  String get taskDateClear => '移除日期及提醒';
+
+  @override
+  String get taskRecurringKeepDate => '重复任务需要保留发生日期，可进入详情单独调整。';
+
+  @override
+  String taskOrganizedCount(int count) {
+    return '已整理 $count 项任务';
+  }
+
+  @override
+  String taskSelectTask(String title) {
+    return '选择任务：$title';
+  }
+
+  @override
+  String taskNextRuleDate(String date) {
+    return '下次：$date';
+  }
+
+  @override
+  String get licenseExplanation =>
+      '这些声明来自应用依赖、间接依赖，以及 Flutter 引擎和字体等组件。同一组件可能包含多份不同版权声明；这里按组件归类，完整原文均保留。';
+
+  @override
+  String get licenseSearchHint => '搜索组件或许可内容';
+
+  @override
+  String licenseSummary(int components, int notices) {
+    return '$components 个组件 · $notices 份不同声明';
+  }
+
+  @override
+  String get licenseSearchEmpty => '没有匹配的许可声明';
+
+  @override
+  String licenseNoticeCount(int count) {
+    return '$count 份许可声明';
+  }
+
+  @override
+  String licenseNoticeTitle(int number) {
+    return '声明 $number';
+  }
+
+  @override
+  String get taskSearchResults => '搜索结果';
+
+  @override
+  String get taskSelectionHint => '点选任务，可多选';
+
+  @override
+  String get taskBrowseHint => '侧滑操作 · 长按多选';
+
+  @override
+  String get taskReorderHint => '侧滑操作 · 拖动手柄排序';
+
+  @override
+  String get taskDeleteConfirmTitle => '删除任务？';
+
+  @override
+  String taskDeleteConfirmMessage(String title) {
+    return '“$title”将从任务列表中删除，而不是标记为完成。';
+  }
+
+  @override
+  String taskDeleteDescendants(int count) {
+    return '同时删除全部 $count 个下级任务（包括当前未显示的任务）。';
+  }
+
+  @override
+  String get taskDeleteRecurringWarning => '涉及的重复任务仅删除本次实例，不会停用重复规则。';
+
+  @override
+  String get taskDeleteHistoryAndUndo => '已有专注记录会保留。删除后可通过底部提示撤销。';
+
+  @override
+  String get taskDeleteChanged => '任务已发生变化，请检查后重新确认删除。';
 }

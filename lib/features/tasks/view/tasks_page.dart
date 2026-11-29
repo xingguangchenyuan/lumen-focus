@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -23,6 +24,36 @@ class _TasksPageState extends ConsumerState<TasksPage> {
   TaskBucket _bucket = TaskBucket.today;
   String? _projectFilter;
   final Set<String> _changingTasks = {};
+  bool _confirmingTaskCompletion = false;
+  bool _confirmingTaskDeletion = false;
+  final _search = TextEditingController();
+  bool _searchOpen = false, _selecting = false, _organizing = false;
+  final _selectedIds = <String>{};
+  int _historyLimit = 100;
+
+  bool get _searching => _search.text.trim().isNotEmpty;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _changeView(VoidCallback change) => setState(() {
+    change();
+    _selectedIds.clear();
+    _selecting = false;
+    _historyLimit = 100;
+  });
+
+  void _toggleSelection(String id) {
+    if (_organizing) return;
+    context.haptics.selectionClick();
+    setState(() {
+      _selecting = true;
+      if (!_selectedIds.remove(id)) _selectedIds.add(id);
+    });
+  }
 
   @override
   void initState() {
@@ -43,12 +74,30 @@ class _TasksPageState extends ConsumerState<TasksPage> {
     final allTasks = tasksValue.value ?? const <FocusTask>[];
     final hierarchy = TaskHierarchy(allTasks);
     final filtered = _visibleTasks(allTasks, hierarchy);
+    final history = _bucket == TaskBucket.completed && !_searching;
+    final shown = history ? filtered.take(_historyLimit).toList() : filtered;
+    final series = allTasks.any((task) => task.recurrence.isNotEmpty)
+        ? ref.watch(recurringSeriesProvider).value ?? const <RecurringSeries>[]
+        : const <RecurringSeries>[];
+    final seriesById = {for (final item in series) item.seriesId: item};
+    final selected = allTasks
+        .where((task) => _selectedIds.contains(task.id))
+        .toList();
     final completedCount = allTasks.where((task) => task.isCompleted).length;
     final openCount = allTasks.where((task) => !task.isCompleted).length;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: _buildAddButton(context),
+      floatingActionButton: _selecting ? null : _buildAddButton(context),
+      bottomNavigationBar: _selecting
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Align(
+                heightFactor: 1,
+                child: _buildBulkActions(projects, selected, allTasks, shown),
+              ),
+            )
+          : null,
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(
@@ -57,39 +106,116 @@ class _TasksPageState extends ConsumerState<TasksPage> {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(22, 12, 22, 6),
               sliver: SliverToBoxAdapter(
-                child: _PageHeading(
-                  openCount: openCount,
-                  completedCount: completedCount,
-                  onProjectAction: () => _showProjects(projects),
-                ),
+                child: _selecting
+                    ? Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              context.l10n.taskBulkAction,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                          TextButton(
+                            key: const ValueKey('task-bulk-toggle'),
+                            onPressed: _organizing
+                                ? null
+                                : () => setState(() {
+                                    _selecting = false;
+                                    _selectedIds.clear();
+                                  }),
+                            child: Text(context.l10n.copyd94a8eaf28),
+                          ),
+                        ],
+                      )
+                    : _PageHeading(
+                        openCount: openCount,
+                        completedCount: completedCount,
+                        onProjectAction: () => _showProjects(projects),
+                        searching: _searchOpen,
+                        selecting: _selecting,
+                        onSearch: _organizing
+                            ? null
+                            : () => _changeView(() {
+                                _searchOpen = !_searchOpen;
+                                if (!_searchOpen) _search.clear();
+                              }),
+                        onSelect: _organizing
+                            ? null
+                            : () => setState(() {
+                                _selecting = !_selecting;
+                                _selectedIds.clear();
+                              }),
+                      ),
               ),
             ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-              sliver: SliverToBoxAdapter(
-                child: _DateStrip(
-                  selectedDay: _selectedDay,
-                  onChanged: (day) => setState(() => _selectedDay = day),
+            if (!_selecting && !_searchOpen && !history)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                sliver: SliverToBoxAdapter(
+                  child: _DateStrip(
+                    selectedDay: _selectedDay,
+                    onChanged: (day) => _changeView(() => _selectedDay = day),
+                  ),
                 ),
               ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 22, 8),
-              sliver: SliverToBoxAdapter(
-                child: _BucketSelector(
-                  value: _bucket,
-                  onChanged: (bucket) => setState(() => _bucket = bucket),
+            if (!_selecting && !_searchOpen)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(22, 6, 22, 8),
+                sliver: SliverToBoxAdapter(
+                  child: _BucketSelector(
+                    value: _bucket,
+                    onChanged: (bucket) => _changeView(() => _bucket = bucket),
+                  ),
                 ),
               ),
-            ),
+            if (!_selecting)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
+                sliver: SliverToBoxAdapter(
+                  child: _ProjectFilters(
+                    projects: projects,
+                    selectedId: _projectFilter,
+                    onChanged: (id) => _changeView(() => _projectFilter = id),
+                    onManage: () => _showProjects(projects),
+                  ),
+                ),
+              ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
               sliver: SliverToBoxAdapter(
-                child: _ProjectFilters(
-                  projects: projects,
-                  selectedId: _projectFilter,
-                  onChanged: (id) => setState(() => _projectFilter = id),
-                  onManage: () => _showProjects(projects),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_searchOpen && !_selecting)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextField(
+                          key: const ValueKey('task-search-field'),
+                          controller: _search,
+                          autofocus: true,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                          onChanged: (_) => _changeView(() {}),
+                          decoration: InputDecoration(
+                            hintText: context.l10n.taskSearchHint,
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: _search.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    key: const ValueKey('task-search-clear'),
+                                    tooltip: context.l10n.taskClearSearch,
+                                    onPressed: () => _changeView(_search.clear),
+                                    icon: const Icon(Icons.clear_rounded),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    if (_searching)
+                      Text(
+                        context.l10n.taskSearchScope(filtered.length),
+                        style: TextStyle(color: context.muted, fontSize: 12),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -100,6 +226,8 @@ class _TasksPageState extends ConsumerState<TasksPage> {
                   bucket: _bucket,
                   selectedDay: _selectedDay,
                   count: filtered.length,
+                  searching: _searching,
+                  selecting: _selecting,
                 ),
               ),
             ),
@@ -118,50 +246,57 @@ class _TasksPageState extends ConsumerState<TasksPage> {
             else if (filtered.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: _EmptyState(
-                  bucket: _bucket,
-                  onCreate: () => _openEditor(projects: projects),
-                ),
+                child: _searching
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            context.l10n.taskSearchEmpty,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    : _EmptyState(
+                        bucket: _bucket,
+                        onCreate: () => _openEditor(projects: projects),
+                      ),
               )
             else
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 110),
                 sliver: SliverReorderableList(
-                  itemCount: filtered.length,
-                  onReorderItem: (oldIndex, newIndex) =>
-                      _reorder(filtered, oldIndex, newIndex),
-                  itemBuilder: (context, index) {
-                    final task = filtered[index];
-                    final project = _projectFor(task, projects, hierarchy);
-                    final parent = hierarchy.parentOf(task);
-                    return Padding(
-                      key: ValueKey(task.id),
-                      padding: const EdgeInsets.only(bottom: 9),
-                      child: _TaskSwipeCard(
-                        task: task,
-                        project: project,
-                        parentTitle: parent?.title,
-                        depth: hierarchy.depthOf(task),
-                        isChanging: _changingTasks.contains(task.id),
-                        onToggle: () =>
-                            _setTaskCompleted(task.id, !task.isCompleted),
-                        onEdit: () =>
-                            _openEditor(task: task, projects: projects),
-                        onDelete: () => _deleteTask(task, allTasks),
-                        onStart: () => _startFocus(task),
-                        onAddSubtask: () =>
-                            _openEditor(projects: projects, parentId: task.id),
-                        dragHandle: ReorderableDragStartListener(
-                          index: index,
-                          child: Icon(
-                            Icons.drag_indicator_rounded,
-                            size: 21,
-                            color: context.muted.withValues(alpha: 0.48),
-                          ),
-                        ),
-                      ),
-                    );
+                  itemCount: shown.length,
+                  onReorderItem: (oldIndex, newIndex) {
+                    if (!_selecting && !_searching && !history) {
+                      _reorder(shown, oldIndex, newIndex);
+                    }
                   },
+                  itemBuilder: (context, index) => _buildTaskRow(
+                    index,
+                    shown,
+                    allTasks,
+                    projects,
+                    hierarchy,
+                    seriesById,
+                    history: history,
+                  ),
+                ),
+              ),
+            if (history && shown.length < filtered.length)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 130),
+                sliver: SliverToBoxAdapter(
+                  child: TextButton.icon(
+                    key: const ValueKey('task-history-more'),
+                    onPressed: () => setState(() => _historyLimit += 100),
+                    icon: const Icon(Icons.expand_more_rounded),
+                    label: Text(
+                      context.l10n.taskLoadHistory(
+                        shown.length,
+                        filtered.length,
+                      ),
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -170,17 +305,379 @@ class _TasksPageState extends ConsumerState<TasksPage> {
     );
   }
 
+  Widget _buildTaskRow(
+    int index,
+    List<FocusTask> shown,
+    List<FocusTask> allTasks,
+    List<FocusProject> projects,
+    TaskHierarchy hierarchy,
+    Map<String, RecurringSeries> series, {
+    required bool history,
+  }) {
+    final task = shown[index];
+    final canReorder = !_selecting && !_searching && !history;
+    final month = taskCompletionMonth(task);
+    final monthStart =
+        history &&
+        (index == 0 || taskCompletionMonth(shown[index - 1]) != month);
+    return Padding(
+      key: ValueKey(task.id),
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (monthStart)
+            Padding(
+              key: ValueKey('task-archive-$month'),
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 12),
+              child: Text(
+                task.completedAt == null
+                    ? context.l10n.taskHistoryUnknown
+                    : DateFormat.yMMMM(
+                        Localizations.localeOf(context).languageCode,
+                      ).format(task.completedAt!.toLocal()),
+                style: TextStyle(
+                  color: context.muted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          _TaskSwipeCard(
+            task: task,
+            project: _projectFor(task, projects, hierarchy),
+            parentTitle: hierarchy.parentOf(task)?.title,
+            depth: hierarchy.depthOf(task),
+            isChanging: _organizing || _changingTasks.contains(task.id),
+            selectionMode: _selecting,
+            selected: _selectedIds.contains(task.id),
+            nextRuleDate: nextTaskRuleDate(
+              task,
+              ref.read(calendarClockProvider)(),
+              series: series[task.seriesId ?? task.id],
+            ),
+            onToggle: () => _setTaskCompleted(task.id, !task.isCompleted),
+            onCircleTap: () => _selecting
+                ? _toggleSelection(task.id)
+                : _confirmTaskCompletion(task),
+            onEdit: () => _selecting
+                ? _toggleSelection(task.id)
+                : _openEditor(task: task, projects: projects),
+            onLongPress: () => _toggleSelection(task.id),
+            onDelete: () => _deleteTask(task),
+            onStart: () => _startFocus(task),
+            onAddSubtask: () =>
+                _openEditor(projects: projects, parentId: task.id),
+            dragHandle: canReorder
+                ? ReorderableDragStartListener(
+                    index: index,
+                    child: Icon(
+                      Icons.drag_indicator_rounded,
+                      size: 21,
+                      color: context.muted.withValues(alpha: .48),
+                    ),
+                  )
+                : const SizedBox(width: 21),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBulkActions(
+    List<FocusProject> projects,
+    List<FocusTask> selected,
+    List<FocusTask> allTasks,
+    List<FocusTask> shown,
+  ) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 300),
+    child: Material(
+      elevation: 5,
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(context.l10n.taskSelectedCount(selected.length)),
+                TextButton(
+                  key: const ValueKey('task-select-all'),
+                  onPressed: _organizing
+                      ? null
+                      : () => setState(() {
+                          final ids = shown.map((task) => task.id).toSet();
+                          if (_selectedIds.containsAll(ids)) {
+                            _selectedIds.removeAll(ids);
+                          } else {
+                            _selectedIds.addAll(ids);
+                          }
+                        }),
+                  child: Text(context.l10n.taskSelectResults),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            if (_organizing)
+              const LinearProgressIndicator()
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('task-bulk-project'),
+                    onPressed: selected.isEmpty
+                        ? null
+                        : () => _moveSelected(projects, selected, allTasks),
+                    icon: const Icon(Icons.folder_open_rounded, size: 18),
+                    label: Text(context.l10n.taskMoveProject),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('task-bulk-date'),
+                    onPressed: selected.isEmpty
+                        ? null
+                        : () => _dateSelected(selected),
+                    icon: const Icon(Icons.event_outlined, size: 18),
+                    label: Text(context.l10n.taskChangeDate),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _moveSelected(
+    List<FocusProject> projects,
+    List<FocusTask> selected,
+    List<FocusTask> allTasks,
+  ) async {
+    final ids = selected.map((task) => task.id).toSet();
+    final hierarchy = TaskHierarchy(allTasks);
+    final affected = {
+      for (final id in ids) ...hierarchy.subtreeOf(id).map((task) => task.id),
+    };
+    final target = await showGlassSheet<({String? projectId})>(
+      context,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .65,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(22),
+            children: [
+              Text(
+                context.l10n.taskMoveProject,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                context.l10n.taskMoveProjectHelp(affected.length),
+                style: TextStyle(color: context.muted),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                key: const ValueKey('task-bulk-no-project'),
+                title: Text(context.l10n.taskNoProject),
+                onTap: () => Navigator.pop(context, (projectId: null)),
+              ),
+              for (final project in projects)
+                ListTile(
+                  key: ValueKey('task-bulk-project-${project.id}'),
+                  title: Text(project.name),
+                  onTap: () => Navigator.pop(context, (projectId: project.id)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || target == null) return;
+    await _applyOrganization(
+      ids,
+      moveProject: true,
+      projectId: target.projectId,
+    );
+  }
+
+  Future<void> _dateSelected(List<FocusTask> selected) async {
+    final ids = selected.map((task) => task.id).toSet();
+    final canClear = selected.every((task) => task.recurrence.trim().isEmpty);
+    final action = await showGlassSheet<String>(
+      context,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                context.l10n.taskChangeDate,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                context.l10n.taskChangeDateHelp,
+                style: TextStyle(color: context.muted),
+              ),
+              ListTile(
+                key: const ValueKey('task-bulk-date-today'),
+                title: Text(context.l10n.taskDateToday),
+                onTap: () => Navigator.pop(context, 'today'),
+              ),
+              ListTile(
+                key: const ValueKey('task-bulk-date-tomorrow'),
+                title: Text(context.l10n.taskDateTomorrow),
+                onTap: () => Navigator.pop(context, 'tomorrow'),
+              ),
+              ListTile(
+                key: const ValueKey('task-bulk-date-pick'),
+                title: Text(context.l10n.taskDatePick),
+                onTap: () => Navigator.pop(context, 'pick'),
+              ),
+              ListTile(
+                key: const ValueKey('task-bulk-date-clear'),
+                enabled: canClear,
+                title: Text(context.l10n.taskDateClear),
+                subtitle: canClear
+                    ? null
+                    : Text(context.l10n.taskRecurringKeepDate),
+                onTap: () => Navigator.pop(context, 'clear'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    final now = ref.read(calendarClockProvider)();
+    DateTime? day;
+    if (action == 'pick') {
+      day = await showDatePicker(
+        context: context,
+        initialDate: now,
+        firstDate: DateTime(1900),
+        lastDate: DateTime(2200),
+      );
+      if (!mounted || day == null) return;
+    } else if (action != 'clear') {
+      day = DateTime(
+        now.year,
+        now.month,
+        now.day + (action == 'tomorrow' ? 1 : 0),
+      );
+    }
+    await _applyOrganization(ids, changeDate: true, dueDay: day);
+  }
+
+  Future<void> _applyOrganization(
+    Set<String> ids, {
+    bool moveProject = false,
+    String? projectId,
+    bool changeDate = false,
+    DateTime? dueDay,
+  }) async {
+    if (_organizing) return;
+    setState(() => _organizing = true);
+    try {
+      final count = await ref
+          .read(repositoryProvider)
+          .organizeTasks(
+            ids,
+            moveProject: moveProject,
+            projectId: projectId,
+            changeDate: changeDate,
+            dueDay: dueDay,
+          );
+      if (!mounted) return;
+      context.haptics.selectionClick();
+      setState(() {
+        _selectedIds.clear();
+        _selecting = false;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.taskOrganizedCount(count))),
+        );
+    } on Object {
+      if (mounted) _showUpdateError();
+    } finally {
+      if (mounted) setState(() => _organizing = false);
+    }
+  }
+
   List<FocusTask> _visibleTasks(
     List<FocusTask> allTasks,
     TaskHierarchy hierarchy,
   ) {
-    var visible = filterTasks(allTasks, _bucket, _selectedDay);
+    var visible = _searching
+        ? allTasks
+              .where((task) => taskMatchesSearch(task, _search.text))
+              .toList()
+        : filterTasks(allTasks, _bucket, _selectedDay);
     if (_projectFilter != null) {
       visible = visible
           .where((task) => hierarchy.projectIdOf(task) == _projectFilter)
           .toList();
     }
+    if (_bucket == TaskBucket.completed && !_searching) {
+      return sortCompletedTasks(visible);
+    }
     return hierarchy.orderVisible(sortForDisplay(visible));
+  }
+
+  Future<void> _confirmTaskCompletion(FocusTask task) async {
+    if (!mounted ||
+        _changingTasks.contains(task.id) ||
+        _confirmingTaskCompletion) {
+      return;
+    }
+    if (task.isCompleted) {
+      await _setTaskCompleted(task.id, false);
+      return;
+    }
+    _confirmingTaskCompletion = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(context.l10n.taskCompleteConfirmTitle),
+          content: Text(context.l10n.taskCompleteConfirmMessage(task.title)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.copyd94a8eaf28),
+            ),
+            FilledButton(
+              key: const ValueKey('task-complete-confirm'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.l10n.taskCompleteConfirmAction),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      // The stream may change while the dialog is open. Never toggle a newer
+      // state or recreate a task removed by another action.
+      final current = (ref.read(tasksProvider).value ?? const <FocusTask>[])
+          .where((item) => item.id == task.id)
+          .firstOrNull;
+      if (current != null && !current.isCompleted) {
+        await _setTaskCompleted(task.id, true);
+      }
+    } finally {
+      _confirmingTaskCompletion = false;
+    }
   }
 
   Future<void> _setTaskCompleted(
@@ -193,7 +690,7 @@ class _TasksPageState extends ConsumerState<TasksPage> {
     try {
       await ref.read(repositoryProvider).setTaskCompleted(id, completed);
       if (!mounted) return;
-      HapticFeedback.selectionClick();
+      context.haptics.selectionClick();
       if (showUndo) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -210,6 +707,7 @@ class _TasksPageState extends ConsumerState<TasksPage> {
                     _setTaskCompleted(id, !completed, showUndo: false),
               ),
               behavior: SnackBarBehavior.floating,
+              showCloseIcon: true,
             ),
           );
       }
@@ -228,37 +726,120 @@ class _TasksPageState extends ConsumerState<TasksPage> {
       ..showSnackBar(SnackBar(content: Text(context.l10n.copy786e9ed1db)));
   }
 
-  Future<void> _deleteTask(FocusTask task, List<FocusTask> allTasks) async {
-    final current = ref.read(tasksProvider).value ?? allTasks;
-    final deleted = TaskHierarchy(current).subtreeOf(task.id);
-    if (deleted.isEmpty) return;
-    try {
-      await ref
-          .read(repositoryProvider)
-          .deleteTasks(deleted.map((item) => item.id).toList());
-    } on Object {
-      if (mounted) _showUpdateError();
+  Future<void> _deleteTask(FocusTask task) async {
+    if (!mounted || _confirmingTaskDeletion) return;
+    final current = ref.read(tasksProvider).value;
+    if (current == null) return;
+    final proposed = TaskHierarchy(current).subtreeOf(task.id);
+    if (proposed.isEmpty ||
+        proposed.any((item) => _changingTasks.contains(item.id))) {
       return;
     }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.copyaa46ff04ec),
-          action: SnackBarAction(
-            label: context.l10n.copy414c2063d5,
-            onPressed: () async {
-              try {
-                await ref.read(repositoryProvider).saveTasks(deleted);
-              } on Object {
-                if (mounted) _showUpdateError();
-              }
-            },
+    _confirmingTaskDeletion = true;
+    final changingIds = <String>{};
+    var dialogClosed = false;
+    void closeDialog(BuildContext dialogContext, bool confirmed) {
+      if (dialogClosed) return;
+      dialogClosed = true;
+      Navigator.pop(dialogContext, confirmed);
+    }
+
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(context.l10n.taskDeleteConfirmTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(context.l10n.taskDeleteConfirmMessage(proposed.first.title)),
+              if (proposed.length > 1) ...[
+                const SizedBox(height: 12),
+                Text(context.l10n.taskDeleteDescendants(proposed.length - 1)),
+              ],
+              if (proposed.any(
+                (item) => item.recurrence.trim().isNotEmpty,
+              )) ...[
+                const SizedBox(height: 12),
+                Text(context.l10n.taskDeleteRecurringWarning),
+              ],
+              const SizedBox(height: 12),
+              Text(context.l10n.taskDeleteHistoryAndUndo),
+            ],
           ),
-          behavior: SnackBarBehavior.floating,
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => closeDialog(context, false),
+              child: Text(context.l10n.copyd94a8eaf28),
+            ),
+            FilledButton(
+              key: const ValueKey('task-delete-confirm'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
+              onPressed: () => closeDialog(context, true),
+              child: Text(context.l10n.copy6cba6a2c08),
+            ),
+          ],
         ),
       );
+      if (!mounted || confirmed != true) return;
+      final latest = ref.read(tasksProvider).value;
+      if (latest == null) return;
+      final deleted = TaskHierarchy(latest).subtreeOf(task.id);
+      if (deleted.isEmpty) return;
+      final proposedById = {for (final item in proposed) item.id: item};
+      // Never silently expand the confirmed scope or discard edits made while
+      // the dialog was open. Let the user review the latest data and retry.
+      if (deleted.length != proposed.length ||
+          deleted.any(
+            (item) =>
+                !mapEquals(item.toJson(), proposedById[item.id]?.toJson()) ||
+                _changingTasks.contains(item.id),
+          )) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(context.l10n.taskDeleteChanged)),
+          );
+        return;
+      }
+      changingIds.addAll(deleted.map((item) => item.id));
+      setState(() => _changingTasks.addAll(changingIds));
+      await ref.read(repositoryProvider).deleteTasks(changingIds.toList());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.copyaa46ff04ec),
+            action: SnackBarAction(
+              label: context.l10n.copy414c2063d5,
+              onPressed: () async {
+                if (!mounted) return;
+                try {
+                  await ref.read(repositoryProvider).saveTasks(deleted);
+                } on Object {
+                  if (mounted) _showUpdateError();
+                }
+              },
+            ),
+            behavior: SnackBarBehavior.floating,
+            showCloseIcon: true,
+          ),
+        );
+    } on Object {
+      if (mounted) _showUpdateError();
+    } finally {
+      _confirmingTaskDeletion = false;
+      if (mounted && changingIds.isNotEmpty) {
+        setState(() => _changingTasks.removeAll(changingIds));
+      }
+    }
   }
 
   Future<void> _reorder(
@@ -272,7 +853,9 @@ class _TasksPageState extends ConsumerState<TasksPage> {
     final moved = ids.removeAt(oldIndex);
     ids.insert(newIndex, moved);
     await ref.read(repositoryProvider).reorderTasks(ids);
-    HapticFeedback.selectionClick();
+    if (mounted) {
+      context.haptics.selectionClick();
+    }
   }
 
   Future<void> _startFocus(FocusTask task) async {
@@ -344,8 +927,14 @@ class _PageHeading extends StatelessWidget {
     required this.openCount,
     required this.completedCount,
     required this.onProjectAction,
+    required this.onSearch,
+    required this.onSelect,
+    required this.searching,
+    required this.selecting,
   });
 
+  final bool searching, selecting;
+  final VoidCallback? onSearch, onSelect;
   final int openCount;
   final int completedCount;
   final VoidCallback onProjectAction;
@@ -390,10 +979,41 @@ class _PageHeading extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 10),
-      IconButton.filledTonal(
-        tooltip: context.l10n.copy2add18dfdb,
-        onPressed: onProjectAction,
-        icon: const Icon(Icons.folder_open_rounded),
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton.filledTonal(
+            tooltip: context.l10n.copy2add18dfdb,
+            onPressed: onProjectAction,
+            icon: const Icon(Icons.folder_open_rounded),
+          ),
+          IconButton(
+            key: const ValueKey('task-search-toggle'),
+            tooltip: context.l10n.taskSearchAction,
+            onPressed: onSearch,
+            icon: Icon(
+              searching ? Icons.search_off_rounded : Icons.search_rounded,
+            ),
+            style: IconButton.styleFrom(
+              minimumSize: const Size(40, 40),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('task-bulk-toggle'),
+            tooltip: selecting
+                ? context.l10n.copyd94a8eaf28
+                : context.l10n.taskBulkAction,
+            onPressed: onSelect,
+            icon: Icon(
+              selecting ? Icons.close_rounded : Icons.checklist_rounded,
+            ),
+            style: IconButton.styleFrom(
+              minimumSize: const Size(40, 40),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ],
       ),
     ],
   );
@@ -647,23 +1267,29 @@ class _ListCaption extends StatelessWidget {
     required this.bucket,
     required this.selectedDay,
     required this.count,
+    required this.searching,
+    required this.selecting,
   });
 
+  final bool searching, selecting;
   final TaskBucket bucket;
   final DateTime selectedDay;
   final int count;
 
   @override
   Widget build(BuildContext context) {
-    final title = switch (bucket) {
-      TaskBucket.today =>
-        isSameDay(selectedDay, DateTime.now())
-            ? context.l10n.copy76c71c02ea
-            : DateFormat.MMMEd(Localizations.localeOf(context).languageCode)
-                  .format(selectedDay),
-      TaskBucket.planned => context.l10n.copy366fee6657,
-      TaskBucket.completed => context.l10n.copy58782c566c,
-    };
+    final title = searching
+        ? context.l10n.taskSearchResults
+        : switch (bucket) {
+            TaskBucket.today =>
+              isSameDay(selectedDay, DateTime.now())
+                  ? context.l10n.copy76c71c02ea
+                  : DateFormat.MMMEd(
+                      Localizations.localeOf(context).languageCode,
+                    ).format(selectedDay),
+            TaskBucket.planned => context.l10n.copy366fee6657,
+            TaskBucket.completed => context.l10n.copy58782c566c,
+          };
     return Row(
       children: [
         Text(
@@ -681,14 +1307,18 @@ class _ListCaption extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               Icon(
-                Icons.swipe_rounded,
+                selecting ? Icons.checklist_rounded : Icons.swipe_rounded,
                 size: 15,
                 color: context.muted.withValues(alpha: 0.7),
               ),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(
-                  context.l10n.copy1670bef3c2,
+                  selecting
+                      ? context.l10n.taskSelectionHint
+                      : (searching || bucket == TaskBucket.completed)
+                      ? context.l10n.taskBrowseHint
+                      : context.l10n.taskReorderHint,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,
@@ -710,20 +1340,29 @@ class _TaskSwipeCard extends StatelessWidget {
     required this.depth,
     required this.isChanging,
     required this.onToggle,
+    required this.onCircleTap,
     required this.onEdit,
     required this.onDelete,
     required this.onStart,
     required this.onAddSubtask,
     required this.dragHandle,
     this.parentTitle,
+    this.selectionMode = false,
+    this.selected = false,
+    this.nextRuleDate,
+    this.onLongPress,
   });
 
+  final bool selectionMode, selected;
+  final DateTime? nextRuleDate;
+  final VoidCallback? onLongPress;
   final FocusTask task;
   final FocusProject? project;
   final String? parentTitle;
   final int depth;
   final bool isChanging;
   final VoidCallback onToggle;
+  final VoidCallback onCircleTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback onStart;
@@ -738,6 +1377,7 @@ class _TaskSwipeCard extends StatelessWidget {
     final priorityColor = _priorityColor(task.priority, context);
     return Slidable(
       key: ValueKey('slide-${task.id}'),
+      enabled: !selectionMode,
       startActionPane: ActionPane(
         motion: const BehindMotion(),
         extentRatio: 0.26,
@@ -783,6 +1423,7 @@ class _TaskSwipeCard extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
             onTap: isChanging ? null : onEdit,
+            onLongPress: isChanging ? null : onLongPress,
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 (12 + (depth.clamp(0, 3) * 12)).toDouble(),
@@ -795,12 +1436,14 @@ class _TaskSwipeCard extends StatelessWidget {
                 children: [
                   GestureDetector(
                     key: ValueKey('task-toggle-${task.id}'),
-                    onTap: isChanging ? null : onToggle,
+                    onTap: isChanging ? null : onCircleTap,
                     child: Semantics(
                       button: true,
                       enabled: !isChanging,
-                      checked: task.isCompleted,
-                      label: task.isCompleted
+                      checked: selectionMode ? selected : task.isCompleted,
+                      label: selectionMode
+                          ? context.l10n.taskSelectTask(task.title)
+                          : (selectionMode ? selected : task.isCompleted)
                           ? context.l10n.copy7cfc7a384d
                           : context.l10n.copyfd4448459f,
                       child: AnimatedContainer(
@@ -809,17 +1452,17 @@ class _TaskSwipeCard extends StatelessWidget {
                         height: 24,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: task.isCompleted
+                          color: (selectionMode ? selected : task.isCompleted)
                               ? context.accent
                               : Colors.transparent,
                           border: Border.all(
-                            color: task.isCompleted
+                            color: (selectionMode ? selected : task.isCompleted)
                                 ? context.accent
                                 : context.muted.withValues(alpha: 0.6),
                             width: 1.5,
                           ),
                         ),
-                        child: task.isCompleted
+                        child: (selectionMode ? selected : task.isCompleted)
                             ? const Icon(
                                 Icons.check_rounded,
                                 size: 16,
@@ -913,6 +1556,17 @@ class _TaskSwipeCard extends StatelessWidget {
                                 ),
                                 color: context.accent,
                               ),
+                            if (nextRuleDate != null)
+                              _MetaLabel(
+                                icon: Icons.event_repeat_rounded,
+                                label: context.l10n.taskNextRuleDate(
+                                  DateFormat.MMMd(
+                                    Localizations.localeOf(context)
+                                        .languageCode,
+                                  ).format(nextRuleDate!),
+                                ),
+                                color: context.muted,
+                              ),
                             if (task.reminderAt != null)
                               _MetaLabel(
                                 icon: Icons.notifications_none_rounded,
@@ -932,57 +1586,63 @@ class _TaskSwipeCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 5),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Tooltip(
-                        message: context.l10n.copy04cbb1900b,
-                        child: IconButton(
-                          onPressed: isChanging ? null : onStart,
+                  if (!selectionMode) ...[
+                    const SizedBox(width: 5),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Tooltip(
+                          message: context.l10n.copy04cbb1900b,
+                          child: IconButton(
+                            onPressed: isChanging || selectionMode
+                                ? null
+                                : onStart,
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 42,
+                              minHeight: 42,
+                            ),
+                            icon: Icon(
+                              Icons.play_circle_fill_rounded,
+                              size: 25,
+                              color: context.accent,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${List.filled(task.completedPomodoros.clamp(0, 8), '●').join()}${List.filled((task.estimatedPomodoros - task.completedPomodoros).clamp(0, 8), '○').join()}',
+                          style: TextStyle(
+                            color: context.accent,
+                            fontSize: 9,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 1),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: context.l10n.copyc9eb16c472,
+                          onPressed: isChanging || selectionMode
+                              ? null
+                              : onAddSubtask,
                           visualDensity: VisualDensity.compact,
                           constraints: const BoxConstraints(
-                            minWidth: 42,
-                            minHeight: 42,
+                            minWidth: 40,
+                            minHeight: 40,
                           ),
                           icon: Icon(
-                            Icons.play_circle_fill_rounded,
-                            size: 25,
-                            color: context.accent,
+                            Icons.subdirectory_arrow_right_rounded,
+                            size: 18,
+                            color: context.muted.withValues(alpha: 0.78),
                           ),
                         ),
-                      ),
-                      Text(
-                        '${List.filled(task.completedPomodoros.clamp(0, 8), '●').join()}${List.filled((task.estimatedPomodoros - task.completedPomodoros).clamp(0, 8), '○').join()}',
-                        style: TextStyle(
-                          color: context.accent,
-                          fontSize: 9,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 1),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: context.l10n.copyc9eb16c472,
-                        onPressed: isChanging ? null : onAddSubtask,
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(
-                          minWidth: 40,
-                          minHeight: 40,
-                        ),
-                        icon: Icon(
-                          Icons.subdirectory_arrow_right_rounded,
-                          size: 18,
-                          color: context.muted.withValues(alpha: 0.78),
-                        ),
-                      ),
-                      dragHandle,
-                    ],
-                  ),
+                        dragHandle,
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1009,12 +1669,16 @@ class _MetaLabel extends StatelessWidget {
     children: [
       Icon(icon, size: 12, color: color),
       const SizedBox(width: 3),
-      Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w500,
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: color,
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ),
     ],
@@ -1538,7 +2202,7 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
   Future<void> _save() async {
     final title = _title.text.trim();
     if (title.isEmpty) {
-      HapticFeedback.selectionClick();
+      context.haptics.selectionClick();
       return;
     }
     setState(() => _saving = true);

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/ui.dart';
 
@@ -32,7 +31,7 @@ class _HoldToAbandonState extends State<HoldToAbandon>
           ..addStatusListener((status) {
             if (status == AnimationStatus.completed && !_confirmed) {
               _confirmed = true;
-              if (widget.vibration) HapticFeedback.vibrate();
+              if (widget.vibration) context.haptics.vibrate();
               widget.onConfirmed();
             }
           });

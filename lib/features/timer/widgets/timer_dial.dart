@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/ui.dart';
 import '../../../data/models.dart';
@@ -138,7 +137,7 @@ class _TimerDialState extends State<TimerDial>
     final minute = _dragMinutes.round();
     if (minute != (_previewMinutes ?? widget.state.plannedSeconds ~/ 60)) {
       setState(() => _previewMinutes = minute);
-      if (widget.vibration) HapticFeedback.selectionClick();
+      if (widget.vibration) context.haptics.selectionClick();
     }
   }
 
@@ -152,7 +151,7 @@ class _TimerDialState extends State<TimerDial>
       final phases = TimerPhase.values;
       final direction = _horizontalDistance < 0 ? 1 : -1;
       widget.onPhaseChanged(phases[(widget.state.phase.index + direction) % 3]);
-      if (widget.vibration) HapticFeedback.selectionClick();
+      if (widget.vibration) context.haptics.selectionClick();
     }
     _draggingHandle = false;
   }

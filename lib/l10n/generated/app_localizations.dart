@@ -3331,6 +3331,258 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Recovery could not finish. Check available device storage and try again, or reopen the app.'**
   String get recoveryRetryFailed;
+
+  /// No description provided for @taskCompleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete this task?'**
+  String get taskCompleteConfirmTitle;
+
+  /// No description provided for @taskCompleteConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'“{title}” will move to Done, not be deleted. You can reopen it from Done or undo immediately after completing it.'**
+  String taskCompleteConfirmMessage(String title);
+
+  /// No description provided for @taskCompleteConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark complete'**
+  String get taskCompleteConfirmAction;
+
+  /// No description provided for @taskSearchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get taskSearchAction;
+
+  /// No description provided for @taskBulkAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Organize'**
+  String get taskBulkAction;
+
+  /// No description provided for @taskSelectResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Select results'**
+  String get taskSelectResults;
+
+  /// No description provided for @taskSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search task titles or notes'**
+  String get taskSearchHint;
+
+  /// No description provided for @taskClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get taskClearSearch;
+
+  /// No description provided for @taskSearchScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Across all dates and completed tasks: {count} results; list filter still applies'**
+  String taskSearchScope(int count);
+
+  /// No description provided for @taskSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching tasks. Try another search or list.'**
+  String get taskSearchEmpty;
+
+  /// No description provided for @taskHistoryUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Completion date not recorded'**
+  String get taskHistoryUnknown;
+
+  /// No description provided for @taskLoadHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {shown}/{total}; load more'**
+  String taskLoadHistory(int shown, int total);
+
+  /// No description provided for @taskSelectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String taskSelectedCount(int count);
+
+  /// No description provided for @taskMoveProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to list'**
+  String get taskMoveProject;
+
+  /// No description provided for @taskChangeDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Change date'**
+  String get taskChangeDate;
+
+  /// No description provided for @taskMoveProjectHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Moves {count} tasks, including all descendants. An unselected parent may be detached when moving to a different list.'**
+  String taskMoveProjectHelp(int count);
+
+  /// No description provided for @taskNoProject.
+  ///
+  /// In en, this message translates to:
+  /// **'No list'**
+  String get taskNoProject;
+
+  /// No description provided for @taskChangeDateHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Only selected tasks change. Deadline times are preserved; existing reminders move by the same calendar days, keeping their times and advance notice. No reminder is added.'**
+  String get taskChangeDateHelp;
+
+  /// No description provided for @taskDateToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get taskDateToday;
+
+  /// No description provided for @taskDateTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow'**
+  String get taskDateTomorrow;
+
+  /// No description provided for @taskDatePick.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose date…'**
+  String get taskDatePick;
+
+  /// No description provided for @taskDateClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove date and reminder'**
+  String get taskDateClear;
+
+  /// No description provided for @taskRecurringKeepDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeating tasks need an occurrence date. Edit their details individually.'**
+  String get taskRecurringKeepDate;
+
+  /// No description provided for @taskOrganizedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Organized {count} tasks'**
+  String taskOrganizedCount(int count);
+
+  /// No description provided for @taskSelectTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Select task: {title}'**
+  String taskSelectTask(String title);
+
+  /// No description provided for @taskNextRuleDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {date}'**
+  String taskNextRuleDate(String date);
+
+  /// No description provided for @licenseExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'These notices come from application dependencies, indirect dependencies, and components such as the Flutter engine and fonts. One component can contain many different copyright notices. They are grouped here without removing the full text.'**
+  String get licenseExplanation;
+
+  /// No description provided for @licenseSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search components or license text'**
+  String get licenseSearchHint;
+
+  /// No description provided for @licenseSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{components} components · {notices} distinct notices'**
+  String licenseSummary(int components, int notices);
+
+  /// No description provided for @licenseSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching license notices'**
+  String get licenseSearchEmpty;
+
+  /// No description provided for @licenseNoticeCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} license notices'**
+  String licenseNoticeCount(int count);
+
+  /// No description provided for @licenseNoticeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notice {number}'**
+  String licenseNoticeTitle(int number);
+
+  /// No description provided for @taskSearchResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Search results'**
+  String get taskSearchResults;
+
+  /// No description provided for @taskSelectionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap tasks to select'**
+  String get taskSelectionHint;
+
+  /// No description provided for @taskBrowseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe actions · Hold to select'**
+  String get taskBrowseHint;
+
+  /// No description provided for @taskReorderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe actions · Drag handles to reorder'**
+  String get taskReorderHint;
+
+  /// No description provided for @taskDeleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete task?'**
+  String get taskDeleteConfirmTitle;
+
+  /// No description provided for @taskDeleteConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'“{title}” will be removed from the task list. This is not marking it complete.'**
+  String taskDeleteConfirmMessage(String title);
+
+  /// No description provided for @taskDeleteDescendants.
+  ///
+  /// In en, this message translates to:
+  /// **'All descendant tasks ({count}) will also be deleted, including tasks not currently shown.'**
+  String taskDeleteDescendants(int count);
+
+  /// No description provided for @taskDeleteRecurringWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'For repeating tasks, only these occurrences are deleted. This does not disable the repeat rule.'**
+  String get taskDeleteRecurringWarning;
+
+  /// No description provided for @taskDeleteHistoryAndUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing focus records are kept. You can undo using the message shown after deletion.'**
+  String get taskDeleteHistoryAndUndo;
+
+  /// No description provided for @taskDeleteChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks changed. Please review and confirm deletion again.'**
+  String get taskDeleteChanged;
 }
 
 class _AppLocalizationsDelegate

@@ -69,7 +69,13 @@ final wallpaperDraftPaletteProvider =
       values,
     ) async {
       final choice = values.choice;
-      List<double> luminances;
+      final wallpaperSeed = choice.colors.isNotEmpty
+          ? Color(choice.colors.first)
+          : builtinWallpaper(choice.value).seed;
+      final seed = values.follow ? wallpaperSeed : Color(values.color);
+      // Start with the *current* choice's fallback. An image decode error or
+      // timeout must not leave AsyncValue holding the previous wallpaper color.
+      var luminances = [wallpaperSeed.computeLuminance()];
       ImageProvider? source;
       if (choice.kind == WallpaperKind.gradient ||
           choice.kind == WallpaperKind.solid) {
@@ -81,11 +87,16 @@ final wallpaperDraftPaletteProvider =
           Color(colors[colors.length ~/ 2]).computeLuminance(),
         ];
       } else {
-        final prepared = await ref
-            .watch(wallpaperStorageProvider)
-            .prepare(choice, width: 720, blur: 0);
-        luminances = prepared.regionLuminances;
-        source = prepared.source;
+        try {
+          final prepared = await ref
+              .watch(wallpaperStorageProvider)
+              .prepare(choice, width: 720, blur: 0)
+              .timeout(const Duration(seconds: 5));
+          luminances = prepared.regionLuminances;
+          source = prepared.source;
+        } on Object catch (error) {
+          debugPrint('Wallpaper palette preparation: $error');
+        }
       }
       final high = luminances.reduce(math.max),
           low = luminances.reduce(math.min);
@@ -117,21 +128,23 @@ final wallpaperDraftPaletteProvider =
         }
       }
       final brightness = dark ? Brightness.dark : Brightness.light;
-      final seed = values.follow
-          ? (choice.colors.isNotEmpty
-                ? Color(choice.colors.first)
-                : builtinWallpaper(choice.value).seed)
-          : Color(values.color);
-      ColorScheme scheme;
-      try {
-        scheme = values.follow && source != null
-            ? await ColorScheme.fromImageProvider(
-                provider: ResizeImage(source, width: 96),
-                brightness: brightness,
-              )
-            : ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
-      } catch (_) {
-        scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+      var scheme = ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: brightness,
+      );
+      // Builtins have curated seeds: no render-thread extraction or unstable
+      // image scoring is needed. Only personal photos need image extraction.
+      if (values.follow &&
+          choice.kind == WallpaperKind.photo &&
+          source != null) {
+        try {
+          scheme = await ColorScheme.fromImageProvider(
+            provider: ResizeImage(source, width: 96),
+            brightness: brightness,
+          ).timeout(const Duration(seconds: 5));
+        } on Object catch (error) {
+          debugPrint('Wallpaper photo color extraction: $error');
+        }
       }
       return WallpaperPalette(
         scheme: scheme.copyWith(

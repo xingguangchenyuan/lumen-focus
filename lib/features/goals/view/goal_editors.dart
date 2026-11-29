@@ -72,7 +72,9 @@ class _GoalEditorState extends ConsumerState<_GoalEditor> {
               enabled: _enabled,
             ),
           );
-      HapticFeedback.mediumImpact();
+      if (mounted) {
+        context.haptics.mediumImpact();
+      }
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) {
@@ -285,7 +287,9 @@ class _ScheduleEditorState extends ConsumerState<_ScheduleEditor> {
               enabled: _enabled,
             ),
           );
-      HapticFeedback.mediumImpact();
+      if (mounted) {
+        context.haptics.mediumImpact();
+      }
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) {

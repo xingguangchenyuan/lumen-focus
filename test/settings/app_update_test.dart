@@ -276,7 +276,8 @@ void main() {
 
       await harness.controller.install();
       expect(harness.installer.installed, [path]);
-      expect(harness.state.phase, UpdatePhase.idle);
+      expect(harness.state.phase, UpdatePhase.ready);
+      expect(harness.state.packagePath, path);
     });
 
     test(

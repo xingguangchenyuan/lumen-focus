@@ -34,19 +34,24 @@ class MainActivity : FlutterActivity() {
                     }
                     "openInstallPermissionSettings" -> {
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                            result.success(false)
+                            result.success(null)
                             return@setMethodCallHandler
                         }
                         // Highlight this app's row so the user is not hunting.
                         val intent =
                             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
                                 .setData(Uri.parse("package:$packageName"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         try {
+                            // Keep settings in this activity's back stack so
+                            // Back resumes the existing update sheet.
                             startActivity(intent)
-                            result.success(true)
+                            result.success(null)
                         } catch (error: Exception) {
-                            result.success(false)
+                            result.error(
+                                "update_install_permission",
+                                "Unable to open install permission settings",
+                                null,
+                            )
                         }
                     }
                     "installApk" -> {

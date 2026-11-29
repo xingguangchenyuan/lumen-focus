@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/ui.dart';
 
@@ -134,8 +133,8 @@ class SettingsToggle extends StatelessWidget {
           value: value,
           activeTrackColor: context.accent,
           onChanged: (next) {
-            HapticFeedback.selectionClick();
             onChanged(next);
+            context.haptics.selectionClick();
           },
         ),
       ],
@@ -206,7 +205,7 @@ class _SettingsSliderState extends State<SettingsSlider> {
             inactiveColor: context.muted.withValues(alpha: .2),
             onChanged: (next) {
               if (_dragValue?.round() != next.round()) {
-                HapticFeedback.selectionClick();
+                context.haptics.selectionClick();
               }
               setState(() => _dragValue = next);
             },
@@ -258,7 +257,7 @@ class SettingsChoices<T> extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           onSelected: (selected) {
             if (selected) {
-              HapticFeedback.selectionClick();
+              context.haptics.selectionClick();
               onChanged(entry.key);
             }
           },

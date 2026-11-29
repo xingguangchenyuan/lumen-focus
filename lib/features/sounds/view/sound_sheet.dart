@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/settings.dart';
@@ -112,7 +111,7 @@ class SoundSheet extends ConsumerWidget {
                   child: GlassCard(
                     padding: const EdgeInsets.fromLTRB(13, 10, 13, 6),
                     onTap: () {
-                      HapticFeedback.selectionClick();
+                      context.haptics.selectionClick();
                       _setMix(ref, sound.id, active ? 0 : .55, enable: !active);
                     },
                     child: Column(
@@ -186,7 +185,7 @@ class SoundSheet extends ConsumerWidget {
                     ),
                     value: settings.whiteNoiseEnabled,
                     onChanged: (enabled) {
-                      HapticFeedback.selectionClick();
+                      context.haptics.selectionClick();
                       unawaited(
                         ref
                             .read(settingsProvider.notifier)

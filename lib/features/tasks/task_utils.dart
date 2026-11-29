@@ -95,3 +95,62 @@ String recurrenceLabel(String recurrence, String Function(String, String) t) {
 
 @visibleForTesting
 String describeTaskRecurrence(String value) => value;
+
+/// Whitespace-separated terms all match the title or note, independent of case.
+bool taskMatchesSearch(FocusTask task, String query) {
+  final terms = query.trim().toLowerCase().split(RegExp(r'\s+'));
+  final text = '${task.title}\n${task.note}'.toLowerCase();
+  return terms.every(text.contains);
+}
+
+String taskCompletionMonth(FocusTask task) {
+  final at = task.completedAt?.toLocal();
+  return at == null
+      ? 'unknown'
+      : '${at.year}-${at.month.toString().padLeft(2, '0')}';
+}
+
+List<FocusTask> sortCompletedTasks(Iterable<FocusTask> tasks) =>
+    tasks.toList()..sort((a, b) {
+      final left = a.completedAt, right = b.completedAt;
+      if (left == null && right != null) return 1;
+      if (right == null && left != null) return -1;
+      final date = left == null ? 0 : right!.compareTo(left);
+      return date == 0 ? a.id.compareTo(b.id) : date;
+    });
+
+/// This is the next *rule date*, not a promise that a notification is enabled.
+DateTime? nextTaskRuleDate(
+  FocusTask task,
+  DateTime now, {
+  RecurringSeries? series,
+}) {
+  if (series != null && !series.enabled) return null;
+  final recurrence = series?.template.recurrence ?? task.recurrence;
+  if (recurrence.trim().isEmpty) return null;
+  var base = DateTime(now.year, now.month, now.day);
+  for (final candidate in [
+    task.dueAt,
+    DateTime.tryParse(task.occurrenceKey ?? ''),
+  ]) {
+    if (candidate != null) {
+      final day = DateTime(candidate.year, candidate.month, candidate.day);
+      if (day.isAfter(base)) base = day;
+    }
+  }
+  var next = TaskRecurrence.nextOccurrence(
+    recurrence,
+    DateTime(base.year, base.month, base.day + 1),
+  );
+  final excluded = series?.excludedDates.toSet() ?? const <String>{};
+  for (var attempt = 0; next != null && attempt < 370; attempt++) {
+    final key =
+        '${next.year}-${next.month.toString().padLeft(2, '0')}-${next.day.toString().padLeft(2, '0')}';
+    if (!excluded.contains(key)) return next;
+    next = TaskRecurrence.nextOccurrence(
+      recurrence,
+      DateTime(next.year, next.month, next.day + 1),
+    );
+  }
+  return null;
+}

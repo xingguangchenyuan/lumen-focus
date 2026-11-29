@@ -321,28 +321,31 @@ class _LumenAppState extends ConsumerState<LumenApp>
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       theme: lumenTheme(palette, isBreak, settings.mode),
-      builder: (context, child) => GlassSurfaceScope(
-        opacity: settings.glassOpacity,
-        child: WallpaperSurfaceHost(
-          isBreak: isBreak,
-          child: RecoveryGuard(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (!settings.onboarded)
-                  Positioned.fill(
-                    key: const ValueKey('welcome-wallpaper'),
-                    child: ColoredBox(
-                      color: Theme.of(context).colorScheme.surface,
-                      child: const WallpaperLayer(isBreak: false),
+      builder: (context, child) => AppHapticsScope(
+        haptics: AppHaptics(() => ref.read(settingsProvider).vibration),
+        child: GlassSurfaceScope(
+          opacity: settings.glassOpacity,
+          child: WallpaperSurfaceHost(
+            isBreak: isBreak,
+            child: RecoveryGuard(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (!settings.onboarded)
+                    Positioned.fill(
+                      key: const ValueKey('welcome-wallpaper'),
+                      child: ColoredBox(
+                        color: Theme.of(context).colorScheme.surface,
+                        child: const WallpaperLayer(isBreak: false),
+                      ),
                     ),
+                  Material(
+                    key: const ValueKey('router-layer'),
+                    type: MaterialType.transparency,
+                    child: child!,
                   ),
-                Material(
-                  key: const ValueKey('router-layer'),
-                  type: MaterialType.transparency,
-                  child: child!,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

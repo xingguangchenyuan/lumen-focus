@@ -18,13 +18,8 @@ class MergedLicense {
 /// legal text, so plain string equality left near-identical rows behind. Only
 /// the comparison key is normalized; the displayed text keeps its original
 /// formatting.
-String licenseTextKey(String text) => text
-    .replaceAll('\r\n', '\n')
-    .split('\n')
-    .map((line) => line.trim())
-    .where((line) => line.isNotEmpty)
-    .join('\n')
-    .replaceAll(RegExp(r'[ \t]+'), ' ');
+String licenseTextKey(String text) =>
+    text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
 /// Collapses the license registry into one row per distinct legal text.
 List<MergedLicense> mergeLicenseEntries(Iterable<LicenseEntry> entries) {
@@ -37,7 +32,11 @@ List<MergedLicense> mergeLicenseEntries(Iterable<LicenseEntry> entries) {
     if (text.isEmpty) continue;
     final key = licenseTextKey(text);
     if (key.isEmpty) continue;
-    final names = entry.packages.where((name) => name.trim().isNotEmpty);
+    final names = entry.packages
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet();
+    if (names.isEmpty) names.add('Unspecified component');
     final existing = merged[key];
     merged[key] = existing == null
         ? MergedLicense(packages: names.toSet().toList()..sort(), text: text)
@@ -54,12 +53,49 @@ List<MergedLicense> mergeLicenseEntries(Iterable<LicenseEntry> entries) {
 Future<List<MergedLicense>> loadLicenseEntries() async =>
     mergeLicenseEntries(await LicenseRegistry.licenses.toList());
 
+/// Navigation groups only: every distinct notice and copyright stays intact.
+@immutable
+class LicenseComponent {
+  const LicenseComponent({required this.name, required this.notices});
+  final String name;
+  final List<MergedLicense> notices;
+
+  // Prioritize component names over incidental matches in long legal text.
+  int matchRank(String query) {
+    final normalized = query.trim().toLowerCase();
+    final component = name.toLowerCase();
+    if (component == normalized) return 0;
+    if (component.contains(normalized)) return 1;
+    return notices.any(
+          (notice) => notice.text.toLowerCase().contains(normalized),
+        )
+        ? 2
+        : 3;
+  }
+
+  bool matches(String query) => matchRank(query) < 3;
+}
+
+List<LicenseComponent> groupLicensesByComponent(
+  Iterable<MergedLicense> entries,
+) {
+  final groups = <String, List<MergedLicense>>{};
+  for (final entry in entries) {
+    for (final package in entry.packages) {
+      (groups[package] ??= []).add(entry);
+    }
+  }
+  return [
+    for (final item in groups.entries)
+      LicenseComponent(name: item.key, notices: List.unmodifiable(item.value)),
+  ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+}
+
 Future<void> showLicensesSheet(BuildContext context) =>
     showGlassSheet<void>(context, builder: (_) => const LicensesSheet());
 
-/// Every distinct license, one row each. Expansion is owned by this widget
-/// rather than [ExpansionTile]: a PageStorage key shared with the selectable
-/// text made the opened paragraph fail to build and render blank.
+/// One navigation row per component, with every distinct notice retained.
+/// Full notices are expanded lazily in the component detail sheet.
 class LicensesSheet extends StatefulWidget {
   const LicensesSheet({super.key});
 
@@ -69,12 +105,12 @@ class LicensesSheet extends StatefulWidget {
 
 class _LicensesSheetState extends State<LicensesSheet> {
   late final Future<List<MergedLicense>> _licenses = loadLicenseEntries();
-  final _expanded = <int>{};
+  final _search = TextEditingController();
 
-  void _toggle(int index) {
-    setState(() {
-      if (!_expanded.remove(index)) _expanded.add(index);
-    });
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   @override
@@ -87,29 +123,37 @@ class _LicensesSheetState extends State<LicensesSheet> {
           maxHeight: MediaQuery.sizeOf(context).height * .88,
         ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _LicenseHeader(title: context.l10n.copy62476e0304),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 10, 24, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      context.l10n.copy62476e0304,
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            color: context.fg,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: context.l10n.copyfbd8cee012,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, color: context.muted),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+              child: Text(
+                context.l10n.licenseExplanation,
+                style: TextStyle(
+                  color: context.muted,
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: TextField(
+                key: const ValueKey('license-search-field'),
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: context.l10n.licenseSearchHint,
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: context.l10n.taskClearSearch,
+                          onPressed: () => setState(_search.clear),
+                          icon: const Icon(Icons.clear_rounded),
+                        ),
+                ),
               ),
             ),
             Expanded(
@@ -125,27 +169,79 @@ class _LicensesSheetState extends State<LicensesSheet> {
                       ),
                     );
                   }
-                  final entries = snapshot.data;
-                  if (entries == null) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (entries.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: SettingsMessage(context.l10n.copy9f8736ce7b),
+                  if (!snapshot.hasData) {
+                    return const Center(
+                      child: CircularProgressIndicator.adaptive(),
                     );
                   }
-                  return SelectionArea(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      itemCount: entries.length,
-                      itemBuilder: (context, index) => _LicenseRow(
-                        key: ValueKey<String>('license-row-$index'),
-                        entry: entries[index],
-                        open: _expanded.contains(index),
-                        onToggle: () => _toggle(index),
+                  final notices = snapshot.data!;
+                  final all = groupLicensesByComponent(notices);
+                  final filtered = all
+                      .where((component) => component.matches(_search.text))
+                      .toList();
+                  if (_search.text.trim().isNotEmpty) {
+                    filtered.sort((a, b) {
+                      final rank = a
+                          .matchRank(_search.text)
+                          .compareTo(b.matchRank(_search.text));
+                      return rank != 0
+                          ? rank
+                          : a.name.toLowerCase().compareTo(
+                              b.name.toLowerCase(),
+                            );
+                    });
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+                        child: Text(
+                          context.l10n.licenseSummary(
+                            all.length,
+                            notices.length,
+                          ),
+                          style: TextStyle(color: context.muted, fontSize: 12),
+                        ),
                       ),
-                    ),
+                      if (filtered.isEmpty)
+                        Expanded(
+                          child: Center(
+                            child: Text(context.l10n.licenseSearchEmpty),
+                          ),
+                        )
+                      else
+                        Expanded(
+                          child: ListView.builder(
+                            key: ValueKey('license-components-${_search.text}'),
+                            padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final component = filtered[index];
+                              return ListTile(
+                                key: ValueKey(
+                                  'license-component-${component.name}',
+                                ),
+                                title: Text(component.name),
+                                subtitle: Text(
+                                  context.l10n.licenseNoticeCount(
+                                    component.notices.length,
+                                  ),
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                ),
+                                onTap: () => showGlassSheet<void>(
+                                  context,
+                                  builder: (_) => _ComponentLicensesSheet(
+                                    component: component,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
                   );
                 },
               ),
@@ -157,14 +253,91 @@ class _LicensesSheetState extends State<LicensesSheet> {
   );
 }
 
+class _LicenseHeader extends StatelessWidget {
+  const _LicenseHeader({required this.title});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 10, 14, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.headlineSmall,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        IconButton(
+          tooltip: context.l10n.copyfbd8cee012,
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.close_rounded),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ComponentLicensesSheet extends StatefulWidget {
+  const _ComponentLicensesSheet({required this.component});
+  final LicenseComponent component;
+  @override
+  State<_ComponentLicensesSheet> createState() =>
+      _ComponentLicensesSheetState();
+}
+
+class _ComponentLicensesSheetState extends State<_ComponentLicensesSheet> {
+  final _expanded = <int>{};
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .85,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _LicenseHeader(title: widget.component.name),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              context.l10n.licenseNoticeCount(widget.component.notices.length),
+              style: TextStyle(color: context.muted),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              itemCount: widget.component.notices.length,
+              itemBuilder: (context, index) => _LicenseRow(
+                key: ValueKey('license-row-$index'),
+                heading: context.l10n.licenseNoticeTitle(index + 1),
+                entry: widget.component.notices[index],
+                open: _expanded.contains(index),
+                onToggle: () => setState(() {
+                  if (!_expanded.remove(index)) _expanded.add(index);
+                }),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _LicenseRow extends StatelessWidget {
   const _LicenseRow({
     super.key,
     required this.entry,
     required this.open,
     required this.onToggle,
+    this.heading,
   });
 
+  final String? heading;
   final MergedLicense entry;
   final bool open;
   final VoidCallback onToggle;
@@ -191,7 +364,7 @@ class _LicenseRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          entry.packages.first,
+                          heading ?? entry.packages.first,
                           style: TextStyle(color: context.fg, fontSize: 14),
                         ),
                         if (shared)
@@ -263,7 +436,7 @@ class _LicenseText extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        SelectableText(
           text,
           style: TextStyle(color: context.muted, fontSize: 12, height: 1.6),
         ),

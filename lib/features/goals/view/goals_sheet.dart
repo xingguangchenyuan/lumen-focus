@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui.dart';
@@ -33,7 +32,9 @@ class _GoalsSheetState extends ConsumerState<GoalsSheet> {
     final failed = context.l10n.copy786e9ed1db;
     try {
       await repository.deleteGoal(goal.id);
-      HapticFeedback.vibrate();
+      if (mounted) {
+        context.haptics.vibrate();
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(deleted),
@@ -62,7 +63,9 @@ class _GoalsSheetState extends ConsumerState<GoalsSheet> {
     final failed = context.l10n.copy786e9ed1db;
     try {
       await repository.deleteSchedule(schedule.id);
-      HapticFeedback.vibrate();
+      if (mounted) {
+        context.haptics.vibrate();
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(deleted),
@@ -88,7 +91,9 @@ class _GoalsSheetState extends ConsumerState<GoalsSheet> {
       await ref
           .read(repositoryProvider)
           .saveGoal(goal.copyWith(enabled: enabled));
-      HapticFeedback.selectionClick();
+      if (mounted) {
+        context.haptics.selectionClick();
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -111,7 +116,9 @@ class _GoalsSheetState extends ConsumerState<GoalsSheet> {
       await ref
           .read(repositoryProvider)
           .saveSchedule(schedule.copyWith(enabled: enabled));
-      HapticFeedback.selectionClick();
+      if (mounted) {
+        context.haptics.selectionClick();
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -201,7 +208,7 @@ class _GoalsSheetState extends ConsumerState<GoalsSheet> {
               ],
               selected: {_schedules},
               onSelectionChanged: (value) {
-                HapticFeedback.selectionClick();
+                context.haptics.selectionClick();
                 setState(() => _schedules = value.first);
               },
               showSelectedIcon: false,

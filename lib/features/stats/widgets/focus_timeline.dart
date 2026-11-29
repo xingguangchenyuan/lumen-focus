@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
@@ -15,6 +14,7 @@ Future<void> deleteFocusRecord(
   FocusSession session,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
+  final haptics = context.haptics;
   final deletedText = context.l10n.copy7b17fd9824;
   final undoText = context.l10n.copy414c2063d5;
   final failedText = context.l10n.copy0135bb3755;
@@ -22,7 +22,7 @@ Future<void> deleteFocusRecord(
   final repository = ref.read(repositoryProvider);
   try {
     await repository.deleteSession(session.id);
-    HapticFeedback.vibrate();
+    haptics.vibrate();
     messenger.showSnackBar(
       SnackBar(
         content: Text(deletedText),
@@ -32,7 +32,7 @@ Future<void> deleteFocusRecord(
           onPressed: () async {
             try {
               await repository.restoreSession(session);
-              HapticFeedback.lightImpact();
+              haptics.lightImpact();
             } catch (_) {
               messenger.showSnackBar(
                 SnackBar(content: Text(restoreFailedText)),

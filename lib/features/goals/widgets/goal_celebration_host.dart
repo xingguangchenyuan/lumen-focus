@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui.dart';
@@ -122,7 +121,7 @@ class _GoalCelebrationHostState extends ConsumerState<GoalCelebrationHost>
             if (!MediaQuery.disableAnimationsOf(context)) {
               _animation.forward(from: 0);
             }
-            HapticFeedback.heavyImpact();
+            context.haptics.heavyImpact();
           }
         }
       });
@@ -140,7 +139,7 @@ class _GoalCelebrationHostState extends ConsumerState<GoalCelebrationHost>
 
   void _dismiss() {
     _animation.stop();
-    HapticFeedback.lightImpact();
+    context.haptics.lightImpact();
     setState(() => _celebrating = false);
   }
 

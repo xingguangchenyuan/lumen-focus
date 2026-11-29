@@ -286,7 +286,12 @@ void main() {
   testWidgets(
     'editing a note preserves exact timestamps and counted-for-task metadata',
     (tester) async {
-      final source = makeSession(counted: true, seconds: 1559);
+      // Keep this fixture in the past even when the suite runs before 07:00.
+      final source = makeSession(
+        counted: true,
+        seconds: 1559,
+        start: DateTime.now().subtract(const Duration(days: 1)),
+      );
       final original = source.copyWith(
         endedAt: source.endedAt.add(const Duration(minutes: 10)),
         intervals: [
@@ -330,7 +335,9 @@ void main() {
   testWidgets('note-only edits preserve unknown timing in legacy records', (
     tester,
   ) async {
-    final original = makeSession().copyWith(intervals: null);
+    final original = makeSession(
+      start: DateTime.now().subtract(const Duration(days: 1)),
+    ).copyWith(intervals: null);
     await mount(
       tester,
       RecordEditor(session: original),
