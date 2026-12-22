@@ -191,6 +191,7 @@ class TimerState {
     this.taskId,
     this.taskTitle,
     this.projectId,
+    this.note = '',
     this.completedRounds = 0,
     this.immersive = false,
     this.pendingCompletion,
@@ -220,6 +221,7 @@ class TimerState {
   final String? taskId;
   final String? taskTitle;
   final String? projectId;
+  final String note;
   final int completedRounds;
   final bool immersive;
   final TimerCompletion? pendingCompletion;
@@ -286,6 +288,7 @@ class TimerState {
     Object? taskId = _unchanged,
     Object? taskTitle = _unchanged,
     Object? projectId = _unchanged,
+    String? note,
     int? completedRounds,
     bool? immersive,
     Object? pendingCompletion = _unchanged,
@@ -322,6 +325,7 @@ class TimerState {
     projectId: identical(projectId, _unchanged)
         ? this.projectId
         : projectId as String?,
+    note: note ?? this.note,
     completedRounds: completedRounds ?? this.completedRounds,
     immersive: immersive ?? this.immersive,
     pendingCompletion: identical(pendingCompletion, _unchanged)
@@ -373,6 +377,7 @@ class TimerState {
     'taskId': taskId,
     'taskTitle': taskTitle,
     'projectId': projectId,
+    'note': note,
     'completedRounds': completedRounds,
     'immersive': immersive,
     'pendingCompletion': pendingCompletion?.toJson(),
@@ -415,6 +420,7 @@ class TimerState {
       taskId: json['taskId'] as String?,
       taskTitle: json['taskTitle'] as String?,
       projectId: json['projectId'] as String?,
+      note: json['note'] as String? ?? '',
       completedRounds: (json['completedRounds'] as num?)?.toInt() ?? 0,
       immersive: json['immersive'] as bool? ?? false,
       pendingCompletion: _readCompletion(json['pendingCompletion']),

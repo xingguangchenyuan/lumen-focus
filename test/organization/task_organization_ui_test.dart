@@ -128,6 +128,8 @@ void main() {
       try {
         await tester.tap(find.byKey(const ValueKey('task-bulk-toggle')));
         await fixture.pumpTasks(tester);
+        await tester.tap(find.text('Organize'));
+        await fixture.pumpTasks(tester);
         await tester.tap(find.byKey(const ValueKey('task-select-all')));
         await fixture.pumpTasks(tester);
         expect(find.text('2 selected'), findsOneWidget);
@@ -182,6 +184,8 @@ void main() {
       );
       try {
         await tester.tap(find.byKey(const ValueKey('task-bulk-toggle')));
+        await fixture.pumpTasks(tester);
+        await tester.tap(find.text('Organize'));
         await fixture.pumpTasks(tester);
         await tester.tap(find.byKey(const ValueKey('task-toggle-child')));
         await fixture.pumpTasks(tester);
@@ -278,6 +282,7 @@ void main() {
           maxScrolls: 40,
         );
         expect(find.text('Showing 100/105; load more'), findsOneWidget);
+        await tester.pump();
         await tester.tap(more);
         await fixture.pumpTasks(tester);
         expect(more, findsNothing);

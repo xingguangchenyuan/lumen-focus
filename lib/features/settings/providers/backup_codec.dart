@@ -228,6 +228,13 @@ class BackupCodec {
     number('wallpaperBlur', 0, 20);
     number('wallpaperShade', 0, .6);
     number('glassOpacity', .2, 1);
+    number('backgroundVisibilityFocus', 0, 1);
+    number('backgroundVisibilityRest', 0, 1);
+    number('backgroundBlurFocus', 0, 20);
+    number('backgroundBlurRest', 0, 20);
+    number('backgroundDimFocus', 0, .6);
+    number('backgroundDimRest', 0, .6);
+    number('glassStrength', .2, 1);
     number('themeColor', 0, 0xffffffff, integer: true);
     for (final key in [
       'autoStartBreak',
@@ -242,6 +249,7 @@ class BackupCodec {
       'onboarded',
       'followWallpaper',
       'androidTimerDisplayChosen',
+      'monetFlow',
     ]) {
       if (settings.containsKey(key) && settings[key] is! bool) {
         throw const FormatException('backup_settings');
@@ -251,8 +259,11 @@ class BackupCodec {
       'fontStyle': ['system', 'dial', 'mono', 'serif'],
       'ringStyle': ['thin', 'thick', 'digits', 'flip'],
       'themeMode': ['system', 'light', 'dark'],
+      'glassQuality': ['off', 'standard', 'ultra'],
       'androidTimerDisplay': ['off', 'floating', 'capsule'],
       'alertSound': ['bell', 'chime', 'bowl'],
+      'backgroundFocusMode': ['monet', 'photo'],
+      'backgroundRestMode': ['monet', 'photo'],
     };
     for (final entry in enums.entries) {
       if (settings.containsKey(entry.key) &&
@@ -263,6 +274,12 @@ class BackupCodec {
     if (settings['locale'] != null &&
         !['zh', 'en'].contains(settings['locale'])) {
       throw const FormatException('backup_settings');
+    }
+    for (final key in ['titleTask', 'titleFocus']) {
+      final title = settings[key];
+      if (title != null && (title is! String || !_validDisplayTitle(title))) {
+        throw const FormatException('backup_settings');
+      }
     }
     final mix = settings['noiseMix'];
     if (mix != null &&
@@ -278,6 +295,41 @@ class BackupCodec {
                   (entry.value as num) > 1,
             ))) {
       throw const FormatException('backup_settings');
+    }
+    final soundMixPresets = settings['soundMixPresets'];
+    if (soundMixPresets != null) {
+      if (soundMixPresets is! List || soundMixPresets.length > 6) {
+        throw const FormatException('backup_settings');
+      }
+      final ids = <String>{};
+      for (final preset in soundMixPresets) {
+        if (preset is! Map<String, dynamic>) {
+          throw const FormatException('backup_settings');
+        }
+        final id = preset['id'];
+        final name = preset['name'];
+        final presetMix = preset['mix'];
+        if (id is! String ||
+            id.isEmpty ||
+            id.length > 80 ||
+            !ids.add(id) ||
+            name is! String ||
+            name.trim().isEmpty ||
+            name.runes.length > 40 ||
+            presetMix is! Map ||
+            presetMix.length > 20 ||
+            presetMix.entries.any(
+              (entry) =>
+                  entry.key is! String ||
+                  (entry.key as String).length > 60 ||
+                  entry.value is! num ||
+                  !(entry.value as num).isFinite ||
+                  (entry.value as num) < 0 ||
+                  (entry.value as num) > 1,
+            )) {
+          throw const FormatException('backup_settings');
+        }
+      }
     }
     for (final key in ['focusWallpaper', 'restWallpaper']) {
       final choice = settings[key];
@@ -301,6 +353,16 @@ class BackupCodec {
         throw const FormatException('backup_image_path');
       }
     }
+  }
+
+  static bool _validDisplayTitle(String value) {
+    if (value.contains('\n') || value.contains('\r')) return false;
+    var width = 0.0;
+    for (final rune in value.runes) {
+      width += rune <= 0x7f ? .5 : 1;
+      if (width > 16) return false;
+    }
+    return true;
   }
 
   static bool _hasImageSignature(Uint8List bytes, String path) {

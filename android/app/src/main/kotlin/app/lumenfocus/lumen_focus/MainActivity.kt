@@ -18,6 +18,16 @@ class MainActivity : FlutterActivity() {
         const val PACKAGE_MIME_TYPE = "application/vnd.android.package-archive"
     }
 
+    // Widget launches may create a new FlutterActivity process. Select the
+    // focus branch as the engine's initial route in that case; an already
+    // running activity is routed from onNewIntent below.
+    override fun getInitialRoute(): String =
+        if (intent?.getBooleanExtra(LumenTimerGuardPlugin.EXTRA_SHOW_FOCUS, false) == true) {
+            "/focus"
+        } else {
+            super.getInitialRoute() ?: "/"
+        }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         if (!flutterEngine.plugins.has(LumenRecurringRemindersPlugin::class.java)) {

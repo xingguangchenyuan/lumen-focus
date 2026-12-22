@@ -3,8 +3,8 @@
   "short_name": "刻光",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#10182b",
-  "theme_color": "#10182b",
+  "background_color": "#FAF8F2",
+  "theme_color": "#FAF8F2",
   "description": "离线番茄钟与专注记录",
   "icons": [
     {"src":"icons/Icon-192.png","sizes":"192x192","type":"image/png"},

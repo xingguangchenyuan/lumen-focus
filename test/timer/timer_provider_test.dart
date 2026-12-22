@@ -198,6 +198,33 @@ void main() {
     },
   );
 
+  test('foreground reconcile does not consume a stale next phase on a running timer', () async {
+    final journal = MemoryJournal();
+    final startedAt = DateTime.utc(2026, 1, 6, 10);
+    final deadline = startedAt.add(const Duration(minutes: 1));
+    journal.data = jsonEncode(
+      TimerState(
+        status: TimerStatus.running,
+        phase: TimerPhase.focus,
+        plannedSeconds: 60,
+        pausedRemaining: const Duration(seconds: 60),
+        startedAt: startedAt,
+        endAt: deadline,
+        sessionId: 'active-focus',
+        nextPhase: TimerPhase.shortBreak,
+        nextAutoStart: true,
+      ).toJson(),
+    );
+    final h = Harness(journal: journal);
+    addTearDown(h.dispose);
+    await h.ready();
+
+    expect(h.state.status, TimerStatus.running);
+    expect(h.state.phase, TimerPhase.focus);
+    expect(h.state.sessionId, 'active-focus');
+    expect(h.state.endAt, deadline);
+  });
+
   test(
     'pause freezes remaining time; resume creates a fresh deadline',
     () async {
@@ -441,6 +468,45 @@ void main() {
       expect(h.state.phase, TimerPhase.focus);
       expect(h.sessions.sessions, hasLength(2));
       expect(h.sessions.countedPomodoros, 0);
+    },
+  );
+
+  test(
+    'quick notes survive recovery and are saved in the finished session',
+    () async {
+      final journal = MemoryJournal();
+      final sessions = MemorySessions();
+      final h = Harness(journal: journal, sessions: sessions);
+      await h.ready();
+      await h.controller.toggle();
+      final deadline = h.state.endAt;
+      expect(await h.controller.addFocusNote('Follow up on the chart'), isTrue);
+      expect(
+        await h.controller.addFocusNote('Ask Mina about the source'),
+        isTrue,
+      );
+      expect(h.state.status, TimerStatus.running);
+      expect(h.state.endAt, deadline);
+      expect(h.state.note, 'Follow up on the chart\nAsk Mina about the source');
+      final expectedNote = h.state.note;
+
+      final durable = TimerState.fromJson(
+        jsonDecode(journal.data!) as Map<String, dynamic>,
+      );
+      expect(durable.note, h.state.note);
+      final oldSnapshot = durable.toJson()..remove('note');
+      expect(TimerState.fromJson(oldSnapshot).note, isEmpty);
+      final sessionId = durable.sessionId;
+      h.dispose();
+
+      final restored = Harness(journal: journal, sessions: sessions);
+      addTearDown(restored.dispose);
+      await restored.ready();
+      expect(restored.state.status, TimerStatus.running);
+      expect(restored.state.note, expectedNote);
+      restored.advance(const Duration(minutes: 1));
+      await restored.controller.reconcile();
+      expect(sessions.sessions[sessionId]!.note, expectedNote);
     },
   );
 

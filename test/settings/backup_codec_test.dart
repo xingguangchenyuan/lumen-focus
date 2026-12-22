@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen_focus/app/settings.dart';
 import 'package:lumen_focus/features/settings/providers/backup_codec.dart';
 
 Map<String, dynamic> emptyDatabase() => {
@@ -54,6 +55,86 @@ void main() {
     expect(bundle.taskCount, 0);
     expect(bundle.sessionCount, 0);
     expect(bundle.goalCount, 0);
+  });
+
+  test('glass quality and strength survive a backup round trip', () {
+    for (final quality in GlassQuality.values) {
+      final settings = AppSettings(glassQuality: quality, glassStrength: .65);
+      final backup = BackupBundle(
+        database: emptyDatabase(),
+        settings: settings.toJson(),
+      );
+      final decoded = BackupCodec.decode(BackupCodec.encode(backup));
+      final restored = AppSettings.fromJson(decoded.settings!);
+      expect(restored.glassQuality, quality);
+      expect(restored.glassStrength, .65);
+    }
+  });
+
+  test(
+    'saved sound scenes survive settings and portable backup round trips',
+    () {
+      final original = AppSettings(
+        soundMixPresets: [
+          const SoundMixPreset(
+            id: 'rain-reading',
+            name: 'Rainy reading',
+            mix: {'rain': .7, 'cafe': .2},
+          ),
+        ],
+      );
+      final local = AppSettings.fromJson(original.toJson());
+      expect(local.soundMixPresets.single.name, 'Rainy reading');
+      expect(local.soundMixPresets.single.mix, {'rain': .7, 'cafe': .2});
+
+      final backup = BackupCodec.decode(
+        BackupCodec.encode(
+          BackupBundle(database: emptyDatabase(), settings: original.toJson()),
+        ),
+      );
+      final restored = AppSettings.fromJson(backup.settings!);
+      expect(restored.soundMixPresets.single.name, 'Rainy reading');
+      expect(restored.soundMixPresets.single.mix, {'rain': .7, 'cafe': .2});
+    },
+  );
+
+  test('rejects malformed saved sound scenes in imported settings', () {
+    for (final presets in [
+      [
+        {
+          'id': 'one',
+          'name': 'Rain',
+          'mix': {'rain': 1.1},
+        },
+      ],
+      [
+        {'id': 'duplicate', 'name': 'Rain', 'mix': {}},
+        {'id': 'duplicate', 'name': 'Cafe', 'mix': {}},
+      ],
+      List.generate(7, (index) => {'id': '$index', 'name': 'Scene', 'mix': {}}),
+    ]) {
+      expect(
+        () => BackupCodec.decode(
+          jsonBytes(envelope(settings: {'soundMixPresets': presets})),
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('legacy and unknown local glass settings retain strength', () {
+    final legacy = BackupCodec.decode(
+      jsonBytes(envelope(settings: {'glassOpacity': .45})),
+    );
+    for (final data in [
+      legacy.settings!,
+      {'glassQuality': 'unknown', 'glassStrength': .45},
+      {'glassQuality': 1, 'glassStrength': .45},
+    ]) {
+      final settings = AppSettings.fromJson(data);
+      expect(settings.glassQuality, GlassQuality.standard);
+      expect(settings.glassStrength, .45);
+    }
   });
 
   test('rejects a future version and missing or non-list database tables', () {
@@ -135,6 +216,10 @@ void main() {
         {'focusMinutes': 12 * 60 + 1},
         {'focusMinutes': 25.5},
         {'glassOpacity': 1.5},
+        {'glassQuality': 'unknown'},
+        {'glassQuality': 1},
+        {'glassStrength': .1},
+        {'glassStrength': 1.1},
         {'longBreakEvery': 13},
         {'noiseVolume': 1.1},
         {'showSeconds': 'true'},

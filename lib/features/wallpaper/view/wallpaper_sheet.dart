@@ -7,6 +7,7 @@ import '../../../app/settings.dart';
 import '../../../app/theme.dart';
 import '../../../core/glass_backdrop.dart';
 import '../../../core/ui.dart';
+import 'background_settings_sheet.dart';
 import '../providers/wallpaper_catalog.dart';
 import '../providers/wallpaper_provider.dart';
 import '../providers/wallpaper_storage.dart';
@@ -14,7 +15,10 @@ import '../widgets/builtin_wallpaper_grid.dart';
 import 'wallpaper_layer.dart';
 
 Future<void> showWallpaperSheet(BuildContext context) async {
-  await showGlassSheet<void>(context, builder: (_) => const WallpaperSheet());
+  await showGlassSheet<void>(
+    context,
+    builder: (_) => const BackgroundSettingsSheet(),
+  );
 }
 
 class WallpaperSheet extends ConsumerStatefulWidget {
@@ -115,7 +119,7 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
-              child: SegmentedButton<bool>(
+              child: LumenSegmentedControl<bool>(
                 segments: [
                   ButtonSegment(
                     value: false,
@@ -128,8 +132,8 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
                     label: Text(context.l10n.copyb859bed42d),
                   ),
                 ],
-                selected: {_isBreak},
-                onSelectionChanged: (v) => setState(() => _isBreak = v.first),
+                value: _isBreak,
+                onChanged: (value) => setState(() => _isBreak = value),
               ),
             ),
             const SizedBox(height: 20),
@@ -239,8 +243,7 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
                   const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,
-                    child: SegmentedButton<ThemeMode>(
-                      showSelectedIcon: false,
+                    child: LumenSegmentedControl<ThemeMode>(
                       segments: [
                         ButtonSegment(
                           value: ThemeMode.system,
@@ -255,9 +258,8 @@ class _WallpaperSheetState extends ConsumerState<WallpaperSheet> {
                           label: Text(context.l10n.copy15d090811c),
                         ),
                       ],
-                      selected: {_mode},
-                      onSelectionChanged: (v) =>
-                          setState(() => _mode = v.first),
+                      value: _mode,
+                      onChanged: (value) => setState(() => _mode = value),
                     ),
                   ),
                   const SizedBox(height: 12),

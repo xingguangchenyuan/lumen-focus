@@ -1,0 +1,20 @@
+prism_ui
+
+Lumen Focus uses a subset of prism_ui (GPL-3.0) from
+https://github.com/chen08209/prism_ui/tree/be311026e8951345a39a9152559aa924fd9dc021
+as used by FlClash v0.9.6. The upstream LICENSE is included here.
+
+Modified on 2026-12-20 for Lumen Focus. This local version contains the
+navigation dock, lens content, glass host and glass shader. The dock and
+panes use Material themes, icons and accessibility settings. The app
+controls glass intensity. Selection is silent on tap and drag.
+
+Original upstream notice (covers the full upstream package)
+
+prism_ui contains code adapted from these projects, each under its own license as stated in the file headers:
+
+- lib/hct/: material_color_utilities, Copyright 2021 Google LLC, Apache License 2.0
+- lib/shapes/: material_new_shapes, Copyright (c) 2025 Agbama Gifted, MIT License
+- lib/sliver_list/: super_sliver_list, Copyright (c) 2024 Matej Knopp, Superlist and the contributors, MIT License
+- lib/navigator_resizable.dart: navigator_resizable, Copyright (c) 2024 Daichi Fujita, MIT License
+- shaders/ink_sparkle.frag: Flutter, Copyright 2013 The Flutter Authors, BSD 3-Clause License

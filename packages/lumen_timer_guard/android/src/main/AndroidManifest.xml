@@ -1,1 +1,16 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="app.lumenfocus.timer_guard.LumenTimerWidgetProvider"
+            android:exported="true"
+            android:label="Lumen Focus timer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.lumenfocus.timer_widget.EXPIRE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lumen_timer_widget_info" />
+        </receiver>
+    </application>
+</manifest>

@@ -9,6 +9,7 @@ import 'package:lumen_focus/data/models.dart';
 import 'package:lumen_focus/data/providers.dart';
 import 'package:lumen_focus/features/settings/view/display_settings_sheet.dart';
 import 'package:lumen_focus/features/settings/view/timer_settings_sheet.dart';
+import 'package:lumen_focus/features/settings/widgets/settings_controls.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<ProviderContainer> testContainer() async {
@@ -104,6 +105,48 @@ void main() {
   );
 
   testWidgets(
+    'turning off glass disables strength and keeps its value for later',
+    (tester) async {
+      smallViewport(tester);
+      final container = await testContainer();
+      addTearDown(container.dispose);
+      await container
+          .read(settingsProvider.notifier)
+          .update((s) => s.copyWith(glassStrength: .65));
+      await tester.pumpWidget(testApp(container, const DisplaySettingsSheet()));
+      await tester.pumpAndSettle();
+
+      Future<void> select(String text) async {
+        final choice = find.descendant(
+          of: find.byType(SettingsChoices<GlassQuality>),
+          matching: find.text(text),
+        );
+        await tester.ensureVisible(choice);
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
+      }
+
+      expect(
+        container.read(settingsProvider).glassQuality,
+        GlassQuality.standard,
+      );
+      await select('Off');
+      expect(container.read(settingsProvider).glassQuality, GlassQuality.off);
+      expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+      await select('Ultra');
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      expect(slider.onChanged, isNotNull);
+      expect(slider.value, .65);
+      final raw = container.read(preferencesProvider).getString(settingsKey)!;
+      final restored = AppSettings.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+      expect(restored.glassQuality, GlassQuality.ultra);
+      expect(restored.glassStrength, .65);
+    },
+  );
+
+  testWidgets(
     'Android background display persists both styles, with manual permission',
     (tester) async {
       smallViewport(tester);
@@ -129,30 +172,43 @@ void main() {
       await tester.pumpAndSettle();
       // The capsule is the default background display, so its permission row is
       // already relevant on a fresh install.
-      expect(container.read(settingsProvider).androidTimerDisplay,
-          AndroidTimerDisplayMode.capsule);
-      expect(container.read(settingsProvider).androidTimerDisplayChosen, isFalse);
+      expect(
+        container.read(settingsProvider).androidTimerDisplay,
+        AndroidTimerDisplayMode.capsule,
+      );
+      expect(
+        container.read(settingsProvider).androidTimerDisplayChosen,
+        isFalse,
+      );
       expect(find.text('Permission needed'), findsOneWidget);
 
       Future<void> select(String text, AndroidTimerDisplayMode mode) async {
-        final item = find.text(text);
+        final item = find.descendant(
+          of: find.byType(SettingsChoices<AndroidTimerDisplayMode>),
+          matching: find.text(text),
+        );
         await tester.ensureVisible(item);
         await tester.tap(item);
         await tester.pumpAndSettle();
         expect(container.read(settingsProvider).androidTimerDisplay, mode);
         final raw = container.read(preferencesProvider).getString(settingsKey)!;
-        final restored =
-            AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        final restored = AppSettings.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
         // An explicit choice is stamped so the legacy migration never overrides
         // it on the next launch.
         expect(restored.androidTimerDisplayChosen, isTrue);
         expect(restored.androidTimerDisplay, mode);
-        expect(container.read(settingsProvider).androidTimerDisplayChosen, isTrue);
+        expect(
+          container.read(settingsProvider).androidTimerDisplayChosen,
+          isTrue,
+        );
       }
 
       await select('Floating window', AndroidTimerDisplayMode.floating);
       expect(find.text('Permission needed'), findsOneWidget);
-      expect(opens, 0);      final allow = find.text('Allow display over other apps');
+      expect(opens, 0);
+      final allow = find.text('Allow display over other apps');
       await tester.ensureVisible(allow);
       await tester.tap(allow);
       await tester.pumpAndSettle();

@@ -1,5 +1,7 @@
 # 刻光 · Lumen Focus v0.1.1
 
+> 历史版本说明，仅记录 0.1.1 当时的入口、能力和限制；当前版本与更新方式见 [README](../README.md) 和 [应用内更新](app-update.md)。
+
 首个提供 Android 发布签名安装包的 GitHub Release。
 
 ## 安装包

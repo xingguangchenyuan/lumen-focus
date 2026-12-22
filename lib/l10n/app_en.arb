@@ -4,7 +4,7 @@
   "tabFocus": "Focus",
   "tabTasks": "Tasks",
   "tabStats": "Stats",
-  "tabSettings": "You",
+  "tabSettings": "Settings",
   "backgroundTimerTitle": "Your timer keeps running",
   "backgroundTimerDescription": "You can leave the app. Lumen Focus keeps the remaining time and reminds you when the interval ends if notifications are enabled.",
   "stayInApp": "Stay here",

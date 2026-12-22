@@ -75,6 +75,7 @@ abstract interface class ForegroundTimerPort {
     required String phase,
     required bool chinese,
     String? sessionId,
+    String? taskTitle,
     int revision = 0,
     int? sourceRevision,
     DateTime? actionDeadline,
@@ -169,6 +170,7 @@ class ForegroundTimer implements ForegroundTimerPort {
     required String phase,
     required bool chinese,
     String? sessionId,
+    String? taskTitle,
     int revision = 0,
     int? sourceRevision,
     DateTime? actionDeadline,
@@ -179,6 +181,7 @@ class ForegroundTimer implements ForegroundTimerPort {
       await TimerServiceGuard.run<void>(() async {
         final snapshot = <String, dynamic>{
           'sessionId': sessionId,
+          'taskTitle': taskTitle,
           'revision': revision,
           'sourceRevision': sourceRevision,
           'deadline': (actionDeadline ?? endAt)?.millisecondsSinceEpoch,
@@ -197,6 +200,9 @@ class ForegroundTimer implements ForegroundTimerPort {
         )) {
           throw StateError('Cannot persist the foreground timer');
         }
+        // The widget has a separate app-private native snapshot. It never
+        // reads flutter_foreground_task's internal preference namespace.
+        await AndroidTimerDisplay.syncWidget(snapshot);
         final running = await FlutterForegroundTask.isRunningService;
         if (!active ||
             sessionId == null ||

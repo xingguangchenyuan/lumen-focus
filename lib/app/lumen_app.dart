@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/liquid_glass.dart';
 
 import '../core/reminders.dart';
 import '../core/ui.dart';
@@ -302,14 +303,12 @@ class _LumenAppState extends ConsumerState<LumenApp>
           mode: value.themeMode,
           locale: value.locale,
           onboarded: value.onboarded,
-          glassOpacity: value.glassOpacity,
         ),
       ),
     );
     final isBreak = ref.watch(
       timerProvider.select((value) => value.phase != TimerPhase.focus),
     );
-    final palette = ref.watch(wallpaperPaletteProvider(isBreak)).value;
     return MaterialApp.router(
       onGenerateTitle: (context) => AppLocalizations.of(context).appName,
       debugShowCheckedModeBanner: false,
@@ -320,36 +319,56 @@ class _LumenAppState extends ConsumerState<LumenApp>
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      theme: lumenTheme(palette, isBreak, settings.mode),
+      theme: lumenTheme(null, isBreak, ThemeMode.light),
+      darkTheme: lumenTheme(null, isBreak, ThemeMode.dark),
+      themeMode: settings.mode,
       builder: (context, child) => AppHapticsScope(
         haptics: AppHaptics(() => ref.read(settingsProvider).vibration),
-        child: GlassSurfaceScope(
-          opacity: settings.glassOpacity,
-          child: WallpaperSurfaceHost(
-            isBreak: isBreak,
-            child: RecoveryGuard(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (!settings.onboarded)
-                    Positioned.fill(
-                      key: const ValueKey('welcome-wallpaper'),
-                      child: ColoredBox(
-                        color: Theme.of(context).colorScheme.surface,
-                        child: const WallpaperLayer(isBreak: false),
-                      ),
+        child: _GlassHost(
+          child: RecoveryGuard(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (!settings.onboarded)
+                  Positioned.fill(
+                    key: const ValueKey('welcome-wallpaper'),
+                    child: const WallpaperLayer(
+                      isBreak: false,
+                      monetOnly: true,
                     ),
-                  Material(
-                    key: const ValueKey('router-layer'),
-                    type: MaterialType.transparency,
-                    child: child!,
                   ),
-                ],
-              ),
+                Material(
+                  key: const ValueKey('router-layer'),
+                  type: MaterialType.transparency,
+                  child: child!,
+                ),
+              ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _GlassHost extends ConsumerWidget {
+  const _GlassHost({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (quality, strength) = ref.watch(
+      settingsProvider.select((s) => (s.glassQuality, s.glassStrength)),
+    );
+    final enabled = quality != GlassQuality.off;
+    return LiquidGlassScope(
+      enabled: enabled,
+      quality: quality == GlassQuality.ultra
+          ? LiquidGlassQuality.ultra
+          : LiquidGlassQuality.standard,
+      strength: strength,
+      child: LiquidGlassHost(enabled: enabled, child: child),
     );
   }
 }

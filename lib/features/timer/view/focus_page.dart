@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../../app/lumen_tokens.dart';
 import '../../../app/settings.dart';
 import '../../../core/ui.dart';
 import '../../../core/reminders.dart';
@@ -17,12 +18,94 @@ import '../../tasks/task_utils.dart';
 import '../../sounds/view/sound_sheet.dart';
 import '../providers/timer_provider.dart';
 import '../widgets/focus_reflection.dart';
-import '../widgets/hold_to_abandon.dart';
 import '../widgets/timer_dial.dart';
 import 'settlement_sheet.dart';
 
 /// Integration/widget tests can suppress audio, system chrome and wakelock.
 final timerUiEffectsEnabledProvider = Provider<bool>((ref) => true);
+
+class _QuickFocusNoteSheet extends StatefulWidget {
+  const _QuickFocusNoteSheet();
+
+  @override
+  State<_QuickFocusNoteSheet> createState() => _QuickFocusNoteSheetState();
+}
+
+class _QuickFocusNoteSheetState extends State<_QuickFocusNoteSheet> {
+  final _draft = TextEditingController();
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (_draft.text.trim().isNotEmpty) {
+      Navigator.of(context).pop(_draft.text);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      24,
+      8,
+      24,
+      24 + MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            context.t('记下想法', 'Quick note'),
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            context.t(
+              '新内容会追加到本次专注记录，计时会继续。',
+              'This will be added to the current focus record. Your timer keeps running.',
+            ),
+            style: TextStyle(color: context.muted, height: 1.45),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const Key('focus-quick-note-field'),
+            controller: _draft,
+            autofocus: true,
+            minLines: 3,
+            maxLines: 5,
+            maxLength: 500,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _save(),
+            style: TextStyle(color: context.fg),
+            decoration: InputDecoration(
+              hintText: context.t(
+                '想到什么，先简单记下来…',
+                'Capture a thought for later…',
+              ),
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            key: const Key('focus-quick-note-save'),
+            onPressed: _draft.text.trim().isEmpty ? null : _save,
+            child: Text(context.t('保存到本次专注', 'Save to this focus')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(context.t('取消', 'Cancel')),
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 class FocusPage extends ConsumerStatefulWidget {
   const FocusPage({super.key});
@@ -236,6 +319,89 @@ class _FocusPageState extends ConsumerState<FocusPage>
           ),
         );
       }
+    }
+  }
+
+  Future<void> _confirmAbandon() async {
+    if (!ref.read(timerProvider).isActive) return;
+    final abandon = await showGlassSheet<bool>(
+      context,
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              context.t('放弃本次专注', 'Abandon this focus'),
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              context.t(
+                '已专注时间仍会记录。',
+                'Focused time so far will still be recorded.',
+              ),
+              style: TextStyle(color: context.muted, height: 1.5),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: context.danger,
+                foregroundColor: context.lumen.ink,
+              ),
+              onPressed: () => Navigator.pop(sheetContext, true),
+              child: Text(context.t('放弃本次专注', 'Abandon this focus')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(sheetContext, false),
+              child: Text(context.t('继续专注', 'Keep focusing')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (abandon == true && mounted) {
+      if (ref.read(settingsProvider).vibration) {
+        context.haptics.selectionClick();
+      }
+      await ref.read(timerProvider.notifier).abandon();
+    }
+  }
+
+  Future<void> _captureFocusNote() async {
+    final timer = ref.read(timerProvider);
+    if (!timer.isActive || timer.phase != TimerPhase.focus) return;
+    final captured = await showGlassSheet<String>(
+      context,
+      builder: (_) => const _QuickFocusNoteSheet(),
+    );
+    if (captured == null || !mounted) return;
+    final saved = await ref.read(timerProvider.notifier).addFocusNote(captured);
+    if (!mounted) return;
+    if (saved) {
+      context.haptics.selectionClick();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.t('已记下，继续专注吧。', 'Note saved. Keep going.')),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+    } else {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              context.t(
+                '本次专注已结束，想法没有保存。',
+                'This focus session ended before the note could be saved.',
+              ),
+            ),
+          ),
+        );
     }
   }
 
@@ -456,7 +622,12 @@ class _FocusPageState extends ConsumerState<FocusPage>
           unawaited(ref.read(soundProvider.notifier).tick());
         }
       },
-      fontStyle: settings.fontStyle,
+      fontStyle: settings.fontStyle == 'serif'
+          ? (context.chinese ? 'serif' : 'newsreader')
+          : settings.fontStyle,
+      focusTitle: settings.titleFocus == defaultFocusTitle && !context.chinese
+          ? 'One thing, fully here.'
+          : settings.titleFocus,
       ringStyle: immersive ? 'digits' : settings.ringStyle,
       showSeconds: settings.showSeconds,
       vibration: settings.vibration,
@@ -533,63 +704,138 @@ class _FocusPageState extends ConsumerState<FocusPage>
                               Expanded(
                                 child: Align(
                                   alignment: Alignment.centerLeft,
-                                  child: GlassCard(
-                                    onTap: () => context.go('/stats'),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 12,
-                                    ),
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons
-                                                .local_fire_department_outlined,
-                                            color: context.accent,
-                                            size: 19,
+                                  child: LumenGlass(
+                                    padding: EdgeInsets.zero,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(28),
+                                      onTap: () {
+                                        context.haptics.selectionClick();
+                                        context.go('/stats');
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 14,
+                                        ),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.wb_sunny_outlined,
+                                                color: context.accent,
+                                                size: 19,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                context.l10n.copy94f8b248f3,
+                                                style: TextStyle(
+                                                  color: context.muted,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 9),
+                                              Text(
+                                                '$today / $target',
+                                                style: TextStyle(
+                                                  color: context.fg,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            context.l10n.copy94f8b248f3,
-                                            style: TextStyle(
-                                              color: context.muted,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 9),
-                                          Text(
-                                            '$today / $target',
-                                            style: TextStyle(
-                                              color: context.fg,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              IconButton(
-                                tooltip: context.l10n.copyf58ab13f88,
-                                onPressed: () => showSoundSheet(context),
-                                icon: Icon(
-                                  Icons.graphic_eq_rounded,
-                                  color: context.muted,
-                                  size: 23,
-                                ),
-                              ),
-                              IconButton(
-                                key: const Key('immersion-button'),
-                                tooltip: context.l10n.copy5d6b3bf559,
-                                onPressed: _toggleImmersion,
-                                icon: Icon(
-                                  Icons.fullscreen_rounded,
-                                  color: context.muted,
-                                  size: 25,
+                              LumenGlass(
+                                padding: EdgeInsets.zero,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      key: const Key('focus-quick-note-button'),
+                                      tooltip: context.t('记下想法', 'Quick note'),
+                                      onPressed:
+                                          timer.isActive &&
+                                              timer.phase == TimerPhase.focus
+                                          ? _captureFocusNote
+                                          : null,
+                                      icon: Icon(
+                                        timer.note.isEmpty
+                                            ? Icons.edit_note_rounded
+                                            : Icons.sticky_note_2_rounded,
+                                        color: timer.note.isEmpty
+                                            ? context.muted
+                                            : context.accent,
+                                        size: 21,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      key: const Key('immersion-button'),
+                                      tooltip: context.t(
+                                        '沉浸',
+                                        'Immersive view',
+                                      ),
+                                      onPressed: _toggleImmersion,
+                                      icon: Icon(
+                                        Icons.fullscreen_rounded,
+                                        color: context.muted,
+                                        size: 22,
+                                      ),
+                                    ),
+                                    PopupMenuButton<String>(
+                                      tooltip: context.t('更多', 'More'),
+                                      onSelected: (value) {
+                                        if (value == 'sound') {
+                                          showSoundSheet(context);
+                                        } else if (value == 'immersive') {
+                                          _toggleImmersion();
+                                        }
+                                      },
+                                      itemBuilder: (context) => [
+                                        PopupMenuItem(
+                                          value: 'sound',
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.volume_up_outlined,
+                                                size: 19,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Text(context.t('声音', 'Sound')),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'immersive',
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.fullscreen_rounded,
+                                                size: 19,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Text(
+                                                context.t(
+                                                  '沉浸',
+                                                  'Immersive view',
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                      child: const SizedBox.square(
+                                        dimension: 48,
+                                        child: Icon(Icons.more_horiz_rounded),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -694,71 +940,30 @@ class _FocusPageState extends ConsumerState<FocusPage>
 
   Widget _phases(BuildContext context, TimerState timer) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 340),
-    child: Row(
-      children: [
+    child: LumenSegmentedControl<TimerPhase>(
+      segments: [
         for (final phase in TimerPhase.values)
-          Expanded(
-            child: TextButton(
-              key: ValueKey('phase-${phase.name}'),
-              onPressed: timer.status == TimerStatus.idle
-                  ? () => ref.read(timerProvider.notifier).setPhase(phase)
-                  : null,
-              style: TextButton.styleFrom(
-                foregroundColor: timer.phase == phase
-                    ? context.fg
-                    : context.muted,
-                disabledForegroundColor: timer.phase == phase
-                    ? context.fg
-                    : context.muted.withValues(alpha: .5),
-                minimumSize: const Size(0, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedDefaultTextStyle(
-                    duration: Duration(
-                      milliseconds: MediaQuery.disableAnimationsOf(context)
-                          ? 0
-                          : 140,
-                    ),
-                    curve: Curves.easeOutCubic,
-                    style: TextStyle(
-                      color: timer.phase == phase ? context.fg : context.muted,
-                      fontSize: 12,
-                      fontWeight: timer.phase == phase
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(switch (phase) {
-                        TimerPhase.focus => context.l10n.tabFocus,
-                        TimerPhase.shortBreak => context.l10n.copya2de87bb3b,
-                        TimerPhase.longBreak => context.l10n.copyc8fd541c14,
-                      }, maxLines: 1),
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  AnimatedContainer(
-                    duration: Duration(
-                      milliseconds: MediaQuery.disableAnimationsOf(context)
-                          ? 0
-                          : 150,
-                    ),
-                    curve: Curves.easeOutCubic,
-                    width: timer.phase == phase ? 14 : 0,
-                    height: 2,
-                    decoration: BoxDecoration(
-                      color: context.accent,
-                      borderRadius: BorderRadius.circular(1),
-                    ),
-                  ),
-                ],
-              ),
+          ButtonSegment(
+            value: phase,
+            label: Text(
+              switch (phase) {
+                TimerPhase.focus => context.l10n.tabFocus,
+                TimerPhase.shortBreak => context.l10n.copya2de87bb3b,
+                TimerPhase.longBreak => context.l10n.copyc8fd541c14,
+              },
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
       ],
+      value: timer.phase,
+      segmentKey: (phase) => ValueKey('phase-${phase.name}'),
+      onChanged: timer.status == TimerStatus.idle
+          ? (phase) => ref.read(timerProvider.notifier).setPhase(phase)
+          : null,
+      selectedForegroundColor: context.fg,
+      foregroundColor: context.muted,
+      indicatorColor: context.accent.withValues(alpha: .14),
     ),
   );
 
@@ -801,12 +1006,16 @@ class _FocusPageState extends ConsumerState<FocusPage>
   ) {
     final running = timer.status == TimerStatus.running;
     final finished = timer.status == TimerStatus.finished;
+    final paused = timer.status == TimerStatus.paused;
     final label = finished
         ? context.l10n.copy95d83892f4
         : running
         ? context.l10n.copyf55ca3af76
-        : timer.status == TimerStatus.paused
-        ? context.l10n.copyf176dbf414
+        : paused
+        ? context.t(
+            timer.phase == TimerPhase.focus ? '继续专注' : '继续休息',
+            timer.phase == TimerPhase.focus ? 'Resume focus' : 'Resume break',
+          )
         : timer.phase == TimerPhase.focus
         ? context.l10n.copy2a9831884b
         : context.l10n.copy22472c965a;
@@ -814,72 +1023,85 @@ class _FocusPageState extends ConsumerState<FocusPage>
         running && timer.phase == TimerPhase.focus && settings.strictMode;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 350),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Column(
         children: [
-          HoldToAbandon(
-            enabled: timer.isActive,
-            vibration: settings.vibration,
-            onConfirmed: () => ref.read(timerProvider.notifier).abandon(),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: SizedBox(
-              height: 58,
-              child: FilledButton(
-                key: const Key('timer-main-button'),
-                onPressed: finished
-                    ? () => _showSettlement(force: true)
-                    : _toggle,
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.accent,
-                  foregroundColor: const Color(0xff1b2445),
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 58,
+            child: FilledButton(
+              key: const Key('timer-main-button'),
+              onPressed: finished
+                  ? () => _showSettlement(force: true)
+                  : strict
+                  ? null
+                  : _toggle,
+              style: FilledButton.styleFrom(
+                backgroundColor: context.accent,
+                foregroundColor: context.lumen.ink,
+                disabledBackgroundColor: context.lumen.accentSoft,
+                disabledForegroundColor: context.lumen.muted,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      child: Icon(
-                        finished
-                            ? Icons.check_rounded
-                            : strict
-                            ? Icons.lock_outline_rounded
-                            : running
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        key: ValueKey('$running-$finished-$strict'),
-                        size: 22,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: Icon(
+                      finished
+                          ? Icons.check_rounded
+                          : strict
+                          ? Icons.lock_outline_rounded
+                          : running
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      key: ValueKey('$running-$finished-$strict'),
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          SizedBox(
-            width: 64,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextButton.icon(
+                  key: const Key('abandon-button'),
+                  onPressed: timer.isActive ? _confirmAbandon : null,
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.danger,
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: Text(
+                    context.t('结束专注', 'End focus'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextButton.icon(
                   key: const Key('timer-skip-button'),
-                  tooltip: context.l10n.copy6273bc500f,
                   onPressed: finished
                       ? null
                       : () {
@@ -888,20 +1110,33 @@ class _FocusPageState extends ConsumerState<FocusPage>
                           }
                           ref.read(timerProvider.notifier).skip();
                         },
-                  icon: Icon(
-                    Icons.skip_next_rounded,
-                    color: finished
-                        ? context.muted.withValues(alpha: .35)
-                        : context.muted,
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.muted,
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.skip_next_rounded, size: 19),
+                  label: Text(
+                    context.t('跳过本阶段', 'Skip this interval'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                Text(
-                  context.l10n.copy114a0e5d88,
-                  style: TextStyle(color: context.muted, fontSize: 11),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
+          if (strict)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                context.t(
+                  '严格模式中，本次专注不可暂停',
+                  'Strict mode is on; this focus cannot be paused.',
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: context.muted, fontSize: 12),
+              ),
+            ),
         ],
       ),
     );

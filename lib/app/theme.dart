@@ -1,36 +1,51 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../features/wallpaper/view/wallpaper_layer.dart';
+import 'lumen_tokens.dart';
 
-const dawnInk = Color(0xff151c2f);
-const nightInk = Color(0xff10182b);
-const nightMist = Color(0xfff3f3ff);
+export 'lumen_tokens.dart';
 
 ThemeData lumenTheme(WallpaperPalette? palette, bool isBreak, ThemeMode mode) {
-  final brightness =
-      palette?.brightness ??
-      (mode == ThemeMode.light ? Brightness.light : Brightness.dark);
+  final brightness = mode == ThemeMode.dark
+      ? Brightness.dark
+      : Brightness.light;
   final dark = brightness == Brightness.dark;
-  final fallbackSeed = isBreak
-      ? const Color(0xff8ed6c6)
-      : const Color(0xffb8bef7);
-  final base =
-      palette?.scheme ??
-      ColorScheme.fromSeed(seedColor: fallbackSeed, brightness: brightness);
-  final foreground = palette?.foreground ?? (dark ? nightMist : dawnInk);
-  final colors = base.copyWith(
-    surface: dark ? nightInk : const Color(0xfff5f3fb),
-    onSurface: foreground,
-    onSurfaceVariant: dark
-        ? Color.lerp(foreground, const Color(0xffc2cae5), .74)
-        : const Color(0xff33374e),
+  final tokens = dark ? LumenTokens.dark : LumenTokens.light;
+  final foreground = tokens.ink;
+  final colors = tokens.colorScheme;
+  final sansStack = const ['LumenText', 'Instrument Sans', 'sans-serif'];
+  final displaySerifStack = const [
+    'Noto Serif CJK SC',
+    'Noto Serif SC',
+    'Source Han Serif SC',
+    'SimSun',
+    'serif',
+  ];
+  TextStyle serif(double size, double height) => TextStyle(
+    fontFamily: 'LumenSerif',
+    fontFamilyFallback: displaySerifStack,
+    fontSize: size,
+    height: height,
+    color: foreground,
+    fontWeight: FontWeight.w400,
   );
+  TextStyle body(double size, double height, FontWeight weight) => TextStyle(
+    fontFamily: 'LumenText',
+    fontFamilyFallback: sansStack,
+    fontSize: size,
+    height: height,
+    color: foreground,
+    fontWeight: weight,
+  );
+
   final theme = ThemeData(
     useMaterial3: true,
     colorScheme: colors,
-    scaffoldBackgroundColor: Colors.transparent,
+    scaffoldBackgroundColor: tokens.canvas,
     brightness: brightness,
     fontFamily: 'LumenText',
+    fontFamilyFallback: sansStack,
+    extensions: [tokens],
     visualDensity: VisualDensity.standard,
     iconButtonTheme: const IconButtonThemeData(
       style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
@@ -39,7 +54,7 @@ ThemeData lumenTheme(WallpaperPalette? palette, bool isBreak, ThemeMode mode) {
       style: FilledButton.styleFrom(
         minimumSize: const Size(48, 52),
         padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -48,19 +63,38 @@ ThemeData lumenTheme(WallpaperPalette? palette, bool isBreak, ThemeMode mode) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
     ),
+    popupMenuTheme: PopupMenuThemeData(
+      // Keep overflow menus in the same soft, floating layer as LumenGlass
+      // controls while retaining a solid enough surface for readable labels.
+      color: tokens.glass,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: tokens.glassBorder),
+      ),
+      menuPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      elevation: 12,
+      shadowColor: tokens.shadow,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        return body(14, 1.43, FontWeight.w500).copyWith(
+          color: disabled ? foreground.withValues(alpha: .38) : foreground,
+        );
+      }),
+    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: colors.surface,
       modalBackgroundColor: colors.surface,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       clipBehavior: Clip.antiAlias,
       dragHandleColor: colors.onSurface.withValues(alpha: .30),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: colors.onSurface.withValues(alpha: dark ? .065 : .055),
+      fillColor: tokens.surfaceMuted,
       contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
@@ -76,12 +110,24 @@ ThemeData lumenTheme(WallpaperPalette? palette, bool isBreak, ThemeMode mode) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     dividerTheme: DividerThemeData(
-      color: colors.onSurface.withValues(alpha: .14),
+      color: colors.onSurface.withValues(alpha: .10),
       thickness: 1,
     ),
   );
   return theme.copyWith(
-    textTheme: theme.textTheme.apply(
+    textTheme: theme.textTheme
+        .apply(bodyColor: foreground, displayColor: foreground)
+        .copyWith(
+          displayLarge: serif(40, 1.25),
+          headlineLarge: serif(32, 1.25),
+          headlineMedium: serif(28, 1.29),
+          headlineSmall: serif(24, 1.33),
+          titleLarge: body(20, 1.4, FontWeight.w600),
+          bodyLarge: body(16, 1.5, FontWeight.w400),
+          bodyMedium: body(14, 1.43, FontWeight.w400),
+        ),
+    primaryTextTheme: theme.primaryTextTheme.apply(
+      fontFamily: 'LumenText',
       bodyColor: foreground,
       displayColor: foreground,
     ),

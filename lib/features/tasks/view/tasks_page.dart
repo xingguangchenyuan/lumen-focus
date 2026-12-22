@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/ui.dart';
+import '../../../app/settings.dart';
 import '../../../data/models.dart';
 import '../../../data/providers.dart';
 import '../../timer/providers/timer_provider.dart';
@@ -23,6 +24,8 @@ class _TasksPageState extends ConsumerState<TasksPage> {
   late DateTime _selectedDay;
   TaskBucket _bucket = TaskBucket.today;
   String? _projectFilter;
+  List<FocusTask>? _cachedTaskSource;
+  TaskHierarchy? _cachedHierarchy;
   final Set<String> _changingTasks = {};
   bool _confirmingTaskCompletion = false;
   bool _confirmingTaskDeletion = false;
@@ -69,10 +72,14 @@ class _TasksPageState extends ConsumerState<TasksPage> {
   @override
   Widget build(BuildContext context) {
     final tasksValue = ref.watch(tasksProvider);
+    final pageTitle = ref.watch(taskTitleProvider);
     final projectsValue = ref.watch(projectsProvider);
+    final goals = ref.watch(goalsProvider).value ?? const <FocusGoal>[];
+    final sessions =
+        ref.watch(sessionsProvider).value ?? const <FocusSession>[];
     final projects = projectsValue.value ?? const <FocusProject>[];
     final allTasks = tasksValue.value ?? const <FocusTask>[];
-    final hierarchy = TaskHierarchy(allTasks);
+    final hierarchy = _hierarchyFor(allTasks);
     final filtered = _visibleTasks(allTasks, hierarchy);
     final history = _bucket == TaskBucket.completed && !_searching;
     final shown = history ? filtered.take(_historyLimit).toList() : filtered;
@@ -85,6 +92,43 @@ class _TasksPageState extends ConsumerState<TasksPage> {
         .toList();
     final completedCount = allTasks.where((task) => task.isCompleted).length;
     final openCount = allTasks.where((task) => !task.isCompleted).length;
+    final showTodayOverview =
+        !_selecting &&
+        !_searchOpen &&
+        _bucket == TaskBucket.today &&
+        isSameDay(_selectedDay, DateTime.now());
+    final todayTasks = showTodayOverview
+        ? filterTasks(
+                allTasks,
+                TaskBucket.today,
+                _selectedDay,
+                now: ref.read(calendarClockProvider)(),
+              )
+              .where((task) {
+                return _projectFilter == null ||
+                    hierarchy.projectIdOf(task) == _projectFilter;
+              })
+              .toList(growable: false)
+        : const <FocusTask>[];
+    final estimatedPomodoros = todayTasks.fold<int>(
+      0,
+      (total, task) => total + task.estimatedPomodoros,
+    );
+    final completedToday = sessions.where((session) {
+      final endedAt = session.endedAt.toLocal();
+      return session.phase == TimerPhase.focus &&
+          session.completed &&
+          session.actualSeconds > 0 &&
+          isSameDay(endedAt, _selectedDay);
+    }).length;
+    final dailyTarget =
+        goals
+            .where(
+              (goal) => goal.enabled && goal.kind == GoalKind.dailyPomodoros,
+            )
+            .firstOrNull
+            ?.target ??
+        8;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -104,7 +148,7 @@ class _TasksPageState extends ConsumerState<TasksPage> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 12, 22, 6),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
               sliver: SliverToBoxAdapter(
                 child: _selecting
                     ? Row(
@@ -130,6 +174,7 @@ class _TasksPageState extends ConsumerState<TasksPage> {
                     : _PageHeading(
                         openCount: openCount,
                         completedCount: completedCount,
+                        title: pageTitle,
                         onProjectAction: () => _showProjects(projects),
                         searching: _searchOpen,
                         selecting: _selecting,
@@ -150,7 +195,7 @@ class _TasksPageState extends ConsumerState<TasksPage> {
             ),
             if (!_selecting && !_searchOpen && !history)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
                 sliver: SliverToBoxAdapter(
                   child: _DateStrip(
                     selectedDay: _selectedDay,
@@ -158,9 +203,21 @@ class _TasksPageState extends ConsumerState<TasksPage> {
                   ),
                 ),
               ),
+            if (showTodayOverview)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+                sliver: SliverToBoxAdapter(
+                  child: _TodayLoadSummary(
+                    openTasks: todayTasks.length,
+                    estimatedPomodoros: estimatedPomodoros,
+                    completedPomodoros: completedToday,
+                    dailyTarget: dailyTarget,
+                  ),
+                ),
+              ),
             if (!_selecting && !_searchOpen)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(22, 6, 22, 8),
+                padding: const EdgeInsets.fromLTRB(22, 4, 22, 7),
                 sliver: SliverToBoxAdapter(
                   child: _BucketSelector(
                     value: _bucket,
@@ -170,13 +227,12 @@ class _TasksPageState extends ConsumerState<TasksPage> {
               ),
             if (!_selecting)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
+                padding: const EdgeInsets.fromLTRB(18, 2, 18, 6),
                 sliver: SliverToBoxAdapter(
                   child: _ProjectFilters(
                     projects: projects,
                     selectedId: _projectFilter,
                     onChanged: (id) => _changeView(() => _projectFilter = id),
-                    onManage: () => _showProjects(projects),
                   ),
                 ),
               ),
@@ -220,7 +276,7 @@ class _TasksPageState extends ConsumerState<TasksPage> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
+              padding: const EdgeInsets.fromLTRB(22, 7, 22, 8),
               sliver: SliverToBoxAdapter(
                 child: _ListCaption(
                   bucket: _bucket,
@@ -322,14 +378,14 @@ class _TasksPageState extends ConsumerState<TasksPage> {
         (index == 0 || taskCompletionMonth(shown[index - 1]) != month);
     return Padding(
       key: ValueKey(task.id),
-      padding: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (monthStart)
             Padding(
               key: ValueKey('task-archive-$month'),
-              padding: const EdgeInsets.fromLTRB(6, 8, 6, 12),
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
               child: Text(
                 task.completedAt == null
                     ? context.l10n.taskHistoryUnknown
@@ -370,13 +426,17 @@ class _TasksPageState extends ConsumerState<TasksPage> {
             dragHandle: canReorder
                 ? ReorderableDragStartListener(
                     index: index,
-                    child: Icon(
-                      Icons.drag_indicator_rounded,
-                      size: 21,
-                      color: context.muted.withValues(alpha: .48),
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Icon(
+                        Icons.drag_indicator_rounded,
+                        size: 20,
+                        color: context.muted.withValues(alpha: .48),
+                      ),
                     ),
                   )
-                : const SizedBox(width: 21),
+                : const SizedBox(width: 40, height: 40),
           ),
         ],
       ),
@@ -633,6 +693,14 @@ class _TasksPageState extends ConsumerState<TasksPage> {
       return sortCompletedTasks(visible);
     }
     return hierarchy.orderVisible(sortForDisplay(visible));
+  }
+
+  TaskHierarchy _hierarchyFor(List<FocusTask> tasks) {
+    if (identical(_cachedTaskSource, tasks) && _cachedHierarchy != null) {
+      return _cachedHierarchy!;
+    }
+    _cachedTaskSource = tasks;
+    return _cachedHierarchy = TaskHierarchy(tasks);
   }
 
   Future<void> _confirmTaskCompletion(FocusTask task) async {
@@ -904,8 +972,8 @@ class _TasksPageState extends ConsumerState<TasksPage> {
       icon: const Icon(Icons.add_rounded),
       label: Text(context.l10n.copy1466170a64),
       backgroundColor: context.accent,
-      foregroundColor: Colors.white,
-      elevation: 4,
+      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+      elevation: 2,
     ),
   );
 
@@ -926,6 +994,7 @@ class _PageHeading extends StatelessWidget {
   const _PageHeading({
     required this.openCount,
     required this.completedCount,
+    required this.title,
     required this.onProjectAction,
     required this.onSearch,
     required this.onSelect,
@@ -937,56 +1006,48 @@ class _PageHeading extends StatelessWidget {
   final VoidCallback? onSearch, onSelect;
   final int openCount;
   final int completedCount;
+  final String title;
   final VoidCallback onProjectAction;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.end,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.l10n.copy22f1f2f5fd,
-              style: TextStyle(
-                color: context.muted.withValues(alpha: 0.78),
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 2.4,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              context.l10n.copy9cfe556ec0,
-              style: TextStyle(
-                color: context.fg,
-                fontSize: 25,
-                height: 1.12,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.8,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              context.l10n.message446ea1de(
-                (openCount).toString(),
-                (completedCount).toString(),
-              ),
-              style: TextStyle(color: context.muted, fontSize: 12),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(width: 10),
-      Column(
-        mainAxisSize: MainAxisSize.min,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          IconButton.filledTonal(
-            tooltip: context.l10n.copy2add18dfdb,
-            onPressed: onProjectAction,
-            icon: const Icon(Icons.folder_open_rounded),
+          Expanded(
+            child: SizedBox(
+              height: 44,
+              child: FittedBox(
+                alignment: Alignment.centerLeft,
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title.isEmpty || title == defaultTaskTitle
+                      ? context.t('光阴之外，宇宙之中', 'Beyond time · in stars')
+                      : title,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: context.fg,
+                    fontFamily: 'LumenSerif',
+                    fontFamilyFallback: const [
+                      'Noto Serif CJK SC',
+                      'Noto Serif SC',
+                      'Source Han Serif SC',
+                      'SimSun',
+                      'serif',
+                    ],
+                    fontSize: 31,
+                    height: 1.12,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.65,
+                  ),
+                ),
+              ),
+            ),
           ),
+          const SizedBox(width: 4),
           IconButton(
             key: const ValueKey('task-search-toggle'),
             tooltip: context.l10n.taskSearchAction,
@@ -995,27 +1056,220 @@ class _PageHeading extends StatelessWidget {
               searching ? Icons.search_off_rounded : Icons.search_rounded,
             ),
             style: IconButton.styleFrom(
-              minimumSize: const Size(40, 40),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              foregroundColor: context.muted,
+              minimumSize: const Size(48, 48),
             ),
           ),
-          IconButton(
+          PopupMenuButton<String>(
             key: const ValueKey('task-bulk-toggle'),
-            tooltip: selecting
-                ? context.l10n.copyd94a8eaf28
-                : context.l10n.taskBulkAction,
-            onPressed: onSelect,
-            icon: Icon(
-              selecting ? Icons.close_rounded : Icons.checklist_rounded,
-            ),
+            tooltip: context.l10n.taskBulkAction,
+            onSelected: (action) {
+              if (action == 'projects') {
+                onProjectAction();
+              } else if (action == 'selection') {
+                onSelect?.call();
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'projects',
+                child: Row(
+                  children: [
+                    const Icon(Icons.folder_open_rounded, size: 19),
+                    const SizedBox(width: 10),
+                    Flexible(child: Text(context.l10n.copy2add18dfdb)),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'selection',
+                enabled: onSelect != null,
+                child: Row(
+                  children: [
+                    Icon(
+                      selecting ? Icons.close_rounded : Icons.checklist_rounded,
+                      size: 19,
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        selecting
+                            ? context.l10n.copyd94a8eaf28
+                            : context.l10n.taskBulkAction,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            icon: const Icon(Icons.more_horiz_rounded),
             style: IconButton.styleFrom(
-              minimumSize: const Size(40, 40),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              foregroundColor: context.muted,
+              minimumSize: const Size(48, 48),
             ),
           ),
         ],
       ),
+      const SizedBox(height: 4),
+      Text(
+        context.l10n.message446ea1de(
+          openCount.toString(),
+          completedCount.toString(),
+        ),
+        style: TextStyle(color: context.muted, fontSize: 12),
+      ),
     ],
+  );
+}
+
+class _TodayLoadSummary extends StatelessWidget {
+  const _TodayLoadSummary({
+    required this.openTasks,
+    required this.estimatedPomodoros,
+    required this.completedPomodoros,
+    required this.dailyTarget,
+  });
+
+  final int openTasks;
+  final int estimatedPomodoros;
+  final int completedPomodoros;
+  final int dailyTarget;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = dailyTarget <= 0
+        ? 0.0
+        : (completedPomodoros / dailyTarget).clamp(0.0, 1.0);
+    return GlassCard(
+      key: const ValueKey('today-load-summary'),
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
+      borderRadius: 18,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.wb_sunny_outlined, size: 17, color: context.accent),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  context.t('今日一览', 'Today at a glance'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: context.fg,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                context.t('今日目标', 'Daily goal'),
+                style: TextStyle(color: context.muted, fontSize: 10),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                '$completedPomodoros / $dailyTarget',
+                key: const ValueKey('today-load-goal'),
+                style: TextStyle(
+                  color: context.fg,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 4,
+              backgroundColor: context.accent.withValues(alpha: 0.12),
+              valueColor: AlwaysStoppedAnimation(context.accent),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _TodayLoadMetric(
+                  value: openTasks,
+                  label: context.t('待办', 'To do'),
+                  valueKey: 'today-load-open-value',
+                ),
+              ),
+              _TodayLoadDivider(),
+              Expanded(
+                child: _TodayLoadMetric(
+                  value: estimatedPomodoros,
+                  label: context.t('预计番茄', 'Estimated'),
+                  valueKey: 'today-load-estimated-value',
+                ),
+              ),
+              _TodayLoadDivider(),
+              Expanded(
+                child: _TodayLoadMetric(
+                  value: completedPomodoros,
+                  label: context.t('完成番茄', 'Done today'),
+                  valueKey: 'today-load-completed-value',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TodayLoadMetric extends StatelessWidget {
+  const _TodayLoadMetric({
+    required this.value,
+    required this.label,
+    required this.valueKey,
+  });
+
+  final int value;
+  final String label;
+  final String valueKey;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        '$value',
+        key: ValueKey(valueKey),
+        style: TextStyle(
+          color: context.fg,
+          fontSize: 17,
+          height: 1.1,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      const SizedBox(height: 3),
+      Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: context.muted, fontSize: 10),
+      ),
+    ],
+  );
+}
+
+class _TodayLoadDivider extends StatelessWidget {
+  const _TodayLoadDivider();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 1,
+    height: 28,
+    margin: const EdgeInsets.symmetric(horizontal: 10),
+    color: context.fg.withValues(alpha: 0.08),
   );
 }
 
@@ -1035,7 +1289,9 @@ class _DateStrip extends StatelessWidget {
       Localizations.localeOf(context).languageCode,
     );
     return GlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+      borderRadius: 18,
+      opacity: 1,
       child: Row(
         children: List.generate(7, (index) {
           final day = monday.add(Duration(days: index));
@@ -1054,15 +1310,13 @@ class _DateStrip extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
-                    color: selected
-                        ? context.accent.withValues(alpha: 0.92)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(14),
+                    color: selected ? context.accent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(13),
                     border: isToday && !selected
                         ? Border.all(
-                            color: context.accent.withValues(alpha: 0.5),
+                            color: context.accent.withValues(alpha: 0.45),
                           )
                         : null,
                   ),
@@ -1074,7 +1328,10 @@ class _DateStrip extends StatelessWidget {
                           fontSize: 9,
                           letterSpacing: 0.5,
                           fontWeight: FontWeight.w700,
-                          color: selected ? Colors.white70 : context.muted,
+                          color: selected
+                              ? Theme.of(context).colorScheme.onPrimary
+                                    .withValues(alpha: 0.72)
+                              : context.muted,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -1086,7 +1343,9 @@ class _DateStrip extends StatelessWidget {
                           fontWeight: selected
                               ? FontWeight.w700
                               : FontWeight.w500,
-                          color: selected ? Colors.white : context.fg,
+                          color: selected
+                              ? Theme.of(context).colorScheme.onPrimary
+                              : context.fg,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -1096,7 +1355,9 @@ class _DateStrip extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: isToday
-                              ? (selected ? Colors.white : context.accent)
+                              ? (selected
+                                    ? Theme.of(context).colorScheme.onPrimary
+                                    : context.accent)
                               : Colors.transparent,
                         ),
                       ),
@@ -1125,47 +1386,23 @@ class _BucketSelector extends StatelessWidget {
       (TaskBucket.planned, '计划中', 'Planned'),
       (TaskBucket.completed, '已完成', 'Done'),
     ];
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: context.fg.withValues(alpha: 0.055),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: context.fg.withValues(alpha: 0.075)),
-      ),
-      child: Row(
-        children: options.map((option) {
-          final active = value == option.$1;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(option.$1),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: BoxDecoration(
-                  color: active
-                      ? context.accent.withValues(alpha: 0.22)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(11),
-                  border: active
-                      ? Border.all(
-                          color: context.accent.withValues(alpha: 0.22),
-                        )
-                      : null,
-                ),
-                child: Text(
-                  context.t(option.$2, option.$3),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                    color: active ? context.fg : context.muted,
-                  ),
-                ),
-              ),
+    return LumenSegmentedControl<TaskBucket>(
+      segments: [
+        for (final option in options)
+          ButtonSegment(
+            value: option.$1,
+            label: Text(
+              context.t(option.$2, option.$3),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-          );
-        }).toList(),
-      ),
+          ),
+      ],
+      value: value,
+      onChanged: onChanged,
+      selectedForegroundColor: context.fg,
+      foregroundColor: context.muted,
+      indicatorColor: Theme.of(context).colorScheme.surface,
     );
   }
 }
@@ -1175,17 +1412,15 @@ class _ProjectFilters extends StatelessWidget {
     required this.projects,
     required this.selectedId,
     required this.onChanged,
-    required this.onManage,
   });
 
   final List<FocusProject> projects;
   final String? selectedId;
   final ValueChanged<String?> onChanged;
-  final VoidCallback onManage;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 40,
+    height: 38,
     child: ListView(
       scrollDirection: Axis.horizontal,
       children: [
@@ -1204,18 +1439,6 @@ class _ProjectFilters extends StatelessWidget {
               icon: _projectIcon(project.icon),
               onTap: () => onChanged(project.id),
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(left: 7),
-          child: ActionChip(
-            avatar: const Icon(Icons.tune_rounded, size: 15),
-            label: Text(context.l10n.copy8da6f090ef),
-            onPressed: onManage,
-            visualDensity: VisualDensity.compact,
-            side: BorderSide(color: context.fg.withValues(alpha: 0.10)),
-            backgroundColor: context.fg.withValues(alpha: 0.045),
-            labelStyle: TextStyle(color: context.muted, fontSize: 11),
           ),
         ),
       ],
@@ -1252,8 +1475,8 @@ class _FilterPill extends StatelessWidget {
           ? context.accent.withValues(alpha: 0.28)
           : context.fg.withValues(alpha: 0.10),
     ),
-    backgroundColor: context.fg.withValues(alpha: 0.045),
-    selectedColor: context.accent.withValues(alpha: 0.18),
+    backgroundColor: context.fg.withValues(alpha: 0.035),
+    selectedColor: context.accent.withValues(alpha: 0.13),
     labelStyle: TextStyle(
       color: selected ? context.fg : context.muted,
       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -1384,8 +1607,8 @@ class _TaskSwipeCard extends StatelessWidget {
         children: [
           SlidableAction(
             onPressed: isChanging ? null : (_) => onToggle(),
-            backgroundColor: const Color(0xff48b79a),
-            foregroundColor: Colors.white,
+            backgroundColor: context.accent,
+            foregroundColor: Theme.of(context).colorScheme.onPrimary,
             icon: task.isCompleted ? Icons.undo_rounded : Icons.check_rounded,
             label: task.isCompleted
                 ? context.l10n.copy9f89b87f97
@@ -1400,16 +1623,16 @@ class _TaskSwipeCard extends StatelessWidget {
         children: [
           SlidableAction(
             onPressed: isChanging ? null : (_) => onEdit(),
-            backgroundColor: const Color(0xff6579bf),
-            foregroundColor: Colors.white,
+            backgroundColor: context.muted,
+            foregroundColor: Theme.of(context).colorScheme.surface,
             icon: Icons.edit_rounded,
             label: context.l10n.copyed035142dc,
             borderRadius: BorderRadius.circular(18),
           ),
           SlidableAction(
             onPressed: isChanging ? null : (_) => onDelete(),
-            backgroundColor: const Color(0xffbd6077),
-            foregroundColor: Colors.white,
+            backgroundColor: Theme.of(context).colorScheme.error,
+            foregroundColor: Theme.of(context).colorScheme.onError,
             icon: Icons.delete_outline_rounded,
             label: context.l10n.copy6cba6a2c08,
             borderRadius: BorderRadius.circular(18),
@@ -1418,6 +1641,8 @@ class _TaskSwipeCard extends StatelessWidget {
       ),
       child: GlassCard(
         padding: EdgeInsets.zero,
+        borderRadius: 18,
+        opacity: 1,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -1427,9 +1652,9 @@ class _TaskSwipeCard extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 (12 + (depth.clamp(0, 3) * 12)).toDouble(),
-                13,
+                10,
                 12,
-                13,
+                10,
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -1463,10 +1688,10 @@ class _TaskSwipeCard extends StatelessWidget {
                           ),
                         ),
                         child: (selectionMode ? selected : task.isCompleted)
-                            ? const Icon(
+                            ? Icon(
                                 Icons.check_rounded,
                                 size: 16,
-                                color: Colors.white,
+                                color: Theme.of(context).colorScheme.onPrimary,
                               )
                             : null,
                       ),
@@ -1544,7 +1769,7 @@ class _TaskSwipeCard extends StatelessWidget {
                                   Localizations.localeOf(context).languageCode,
                                 ).format(due),
                                 color: isOverdue
-                                    ? const Color(0xffef8c91)
+                                    ? Theme.of(context).colorScheme.error
                                     : context.muted,
                               ),
                             if (task.recurrence.isNotEmpty)
@@ -1623,23 +1848,79 @@ class _TaskSwipeCard extends StatelessWidget {
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        IconButton(
-                          tooltip: context.l10n.copyc9eb16c472,
-                          onPressed: isChanging || selectionMode
-                              ? null
-                              : onAddSubtask,
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints(
-                            minWidth: 40,
-                            minHeight: 40,
-                          ),
-                          icon: Icon(
-                            Icons.subdirectory_arrow_right_rounded,
-                            size: 18,
-                            color: context.muted.withValues(alpha: 0.78),
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PopupMenuButton<String>(
+                              key: ValueKey('task-more-${task.id}'),
+                              tooltip: context.t('更多任务操作', 'More task actions'),
+                              enabled: !isChanging,
+                              onSelected: (action) {
+                                switch (action) {
+                                  case 'edit':
+                                    onEdit();
+                                  case 'subtask':
+                                    onAddSubtask();
+                                  case 'delete':
+                                    onDelete();
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.edit_rounded, size: 18),
+                                      const SizedBox(width: 10),
+                                      Text(context.l10n.copyed035142dc),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'subtask',
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.subdirectory_arrow_right_rounded,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(context.l10n.copyc9eb16c472),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 18,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(context.l10n.copy6cba6a2c08),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              icon: Icon(
+                                Icons.more_horiz_rounded,
+                                size: 19,
+                                color: context.muted.withValues(alpha: 0.78),
+                              ),
+                              padding: EdgeInsets.zero,
+                              style: IconButton.styleFrom(
+                                foregroundColor: context.muted,
+                                minimumSize: const Size(48, 48),
+                                padding: EdgeInsets.zero,
+                              ),
+                            ),
+                            dragHandle,
+                          ],
                         ),
-                        dragHandle,
                       ],
                     ),
                   ],
@@ -2857,9 +3138,9 @@ DateTime _dateOnly(DateTime value) =>
 Color _priorityColor(TaskPriority priority, BuildContext context) =>
     switch (priority) {
       TaskPriority.none => context.muted,
-      TaskPriority.low => const Color(0xff76bda8),
-      TaskPriority.medium => const Color(0xffe3b66c),
-      TaskPriority.high => const Color(0xffe47d91),
+      TaskPriority.low => Color.lerp(context.muted, context.accent, .62)!,
+      TaskPriority.medium => context.accent,
+      TaskPriority.high => Theme.of(context).colorScheme.error,
     };
 
 String _priorityLabel(TaskPriority priority, BuildContext context) =>

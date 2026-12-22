@@ -13,7 +13,9 @@ void main() {
       final harness = await openTasks(tester, []);
       addTearDown(tester.view.resetViewInsets);
       try {
-        await tester.tap(find.byTooltip('Manage projects'));
+        await tester.tap(find.byKey(const ValueKey('task-bulk-toggle')));
+        await pumpTasks(tester);
+        await tester.tap(find.text('Manage projects'));
         await pumpTasks(tester);
         await tester.tap(find.widgetWithText(FilledButton, 'New'));
         await pumpTasks(tester);
@@ -70,7 +72,9 @@ void main() {
       try {
         tester.view.physicalSize = const Size(320, 640);
         await pumpTasks(tester);
-        await tester.tap(find.byTooltip('Manage projects'));
+        await tester.tap(find.byKey(const ValueKey('task-bulk-toggle')));
+        await pumpTasks(tester);
+        await tester.tap(find.text('Manage projects'));
         await pumpTasks(tester);
         await tester.tap(find.widgetWithText(FilledButton, 'New'));
         await pumpTasks(tester);

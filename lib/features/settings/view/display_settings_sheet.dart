@@ -31,6 +31,7 @@ class _DisplaySettingsSheetState extends ConsumerState<DisplaySettingsSheet> {
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
+    final glassEnabled = settings.glassQuality != GlassQuality.off;
     return SettingsSheetLayout(
       title: context.l10n.copy07b7d7a07a,
       subtitle: context.l10n.copya5cdd9b1f6,
@@ -52,9 +53,18 @@ class _DisplaySettingsSheetState extends ConsumerState<DisplaySettingsSheet> {
                         : FontWeight.w400,
                     fontFamily: switch (settings.fontStyle) {
                       'mono' => 'monospace',
-                      'serif' => 'serif',
+                      'serif' => 'LumenSerif',
                       _ => null,
                     },
+                    fontFamilyFallback: settings.fontStyle == 'serif'
+                        ? const [
+                            'Noto Serif CJK SC',
+                            'Noto Serif SC',
+                            'Source Han Serif SC',
+                            'SimSun',
+                            'serif',
+                          ]
+                        : null,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -115,7 +125,7 @@ class _DisplaySettingsSheetState extends ConsumerState<DisplaySettingsSheet> {
           onChanged: (value) =>
               _update((s) => s.copyWith(immersiveWakelock: value)),
         ),
-        SettingsGroupLabel(context.l10n.copyb8c8075270),
+        SettingsGroupLabel(context.t('主题模式', 'Theme mode')),
         SettingsChoices<ThemeMode>(
           value: settings.themeMode,
           choices: {
@@ -124,6 +134,47 @@ class _DisplaySettingsSheetState extends ConsumerState<DisplaySettingsSheet> {
             ThemeMode.dark: context.l10n.copy15d090811c,
           },
           onChanged: (value) => _update((s) => s.copyWith(themeMode: value)),
+        ),
+        SettingsGroupLabel(context.t('液态玻璃质量', 'Liquid glass quality')),
+        SettingsChoices<GlassQuality>(
+          value: settings.glassQuality,
+          choices: {
+            GlassQuality.off: context.t('关闭', 'Off'),
+            GlassQuality.standard: context.t('标准', 'Standard'),
+            GlassQuality.ultra: context.t('超高', 'Ultra'),
+          },
+          onChanged: (value) => _update((s) => s.copyWith(glassQuality: value)),
+        ),
+        SettingsGroupLabel(context.t('液态玻璃强度', 'Liquid glass strength')),
+        Row(
+          children: [
+            Expanded(
+              child: Slider(
+                value: settings.glassStrength,
+                min: .2,
+                max: 1,
+                divisions: 16,
+                label: '${(settings.glassStrength * 100).round()}%',
+                onChanged: glassEnabled
+                    ? (value) =>
+                          _update((s) => s.copyWith(glassStrength: value))
+                    : null,
+              ),
+            ),
+            SizedBox(
+              width: 46,
+              child: Text(
+                '${(settings.glassStrength * 100).round()}%',
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  color: glassEnabled
+                      ? context.muted
+                      : Theme.of(context).disabledColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
         ),
         SettingsGroupLabel(context.l10n.copy310f459270),
         SettingsChoices<String?>(

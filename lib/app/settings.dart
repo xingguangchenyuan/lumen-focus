@@ -9,10 +9,117 @@ import '../data/providers.dart';
 
 const settingsKey = 'app_settings_v1';
 const _unchanged = Object();
+const defaultTaskTitle = '光阴之外，宇宙之中';
+const defaultFocusTitle = '此刻，只做一件事';
+const defaultTaskTitleEnglish = 'Beyond time · in stars';
+const defaultFocusTitleEnglish = 'One thing, fully here.';
+
+/// Limits a user-provided display title to one line and 16 display-width units.
+/// ASCII characters use half a unit; non-ASCII code points use one.
+String normalizeDisplayTitle(String? value, {required String fallback}) {
+  final normalized = (value ?? fallback)
+      .replaceAll(RegExp(r'[\r\n]+'), ' ')
+      .trim();
+  final result = StringBuffer();
+  var width = 0.0;
+  for (final rune in normalized.runes) {
+    final nextWidth = rune <= 0x7f ? .5 : 1.0;
+    if (width + nextWidth > 16) break;
+    result.writeCharCode(rune);
+    width += nextWidth;
+  }
+  final title = result.toString().trim();
+  return title.isEmpty ? fallback : title;
+}
+
+bool _isWallpaperMode(Object? value) => value == 'monet' || value == 'photo';
+
+String _wallpaperModeFromJson(
+  Map<String, dynamic> json,
+  String key,
+  String legacyKey,
+) {
+  final value = json[key];
+  if (_isWallpaperMode(value)) return value as String;
+  final legacy = json[legacyKey];
+  return legacy is Map && legacy['kind'] == 'photo' ? 'photo' : 'monet';
+}
+
+String _titleSetting(Object? value, String fallback) => value is String
+    ? normalizeDisplayTitle(value, fallback: fallback)
+    : fallback;
+
+double _boundedNumber(Object? value, double fallback, double min, double max) =>
+    value is num ? value.toDouble().clamp(min, max).toDouble() : fallback;
+
+double _migratedBackgroundValue({
+  required Map<String, dynamic> json,
+  required String key,
+  required String legacyKey,
+  required double fallback,
+  required double min,
+  required double max,
+}) {
+  final current = json[key];
+  if (current is num) {
+    return _boundedNumber(current, fallback, min, max);
+  }
+  return _boundedNumber(json[legacyKey], fallback, min, max);
+}
 
 enum WallpaperKind { builtin, photo, solid, gradient }
 
+enum GlassQuality { off, standard, ultra }
+
 enum AndroidTimerDisplayMode { off, floating, capsule }
+
+/// A named, device-local mix of ambient sound tracks.
+@immutable
+class SoundMixPreset {
+  const SoundMixPreset({
+    required this.id,
+    required this.name,
+    required this.mix,
+  });
+
+  final String id;
+  final String name;
+  final Map<String, double> mix;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'mix': mix};
+
+  factory SoundMixPreset.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final name = json['name'];
+    final rawMix = json['mix'];
+    if (id is! String ||
+        id.isEmpty ||
+        id.length > 80 ||
+        name is! String ||
+        name.trim().isEmpty ||
+        name.trim().runes.length > 40 ||
+        rawMix is! Map<String, dynamic> ||
+        rawMix.length > 20 ||
+        rawMix.entries.any(
+          (entry) =>
+              entry.key.length > 60 ||
+              entry.value is! num ||
+              !((entry.value as num).isFinite) ||
+              (entry.value as num) < 0 ||
+              (entry.value as num) > 1,
+        )) {
+      throw const FormatException('Invalid sound mix preset');
+    }
+    return SoundMixPreset(
+      id: id,
+      name: name.trim(),
+      mix: Map.unmodifiable({
+        for (final entry in rawMix.entries)
+          entry.key: (entry.value as num).toDouble(),
+      }),
+    );
+  }
+}
 
 @immutable
 class WallpaperChoice {
@@ -80,8 +187,9 @@ class AppSettings {
     this.whiteNoiseEnabled = false,
     this.noisePauseOnBreak = true,
     this.noiseMix = const {},
+    this.soundMixPresets = const [],
     this.onboarded = false,
-    this.themeMode = ThemeMode.system,
+    this.themeMode = ThemeMode.light,
     this.locale,
     this.focusWallpaper = const WallpaperChoice(
       kind: WallpaperKind.builtin,
@@ -96,6 +204,19 @@ class AppSettings {
     this.glassOpacity = 1,
     this.followWallpaper = true,
     this.themeColor = 0xffb8bef7,
+    this.titleTask = defaultTaskTitle,
+    this.titleFocus = defaultFocusTitle,
+    this.backgroundFocusMode = 'monet',
+    this.backgroundRestMode = 'monet',
+    this.backgroundVisibilityFocus = 0,
+    this.backgroundVisibilityRest = 0,
+    this.backgroundBlurFocus = 0,
+    this.backgroundBlurRest = 0,
+    this.backgroundDimFocus = 0,
+    this.backgroundDimRest = 0,
+    this.monetFlow = true,
+    this.glassQuality = GlassQuality.standard,
+    this.glassStrength = 1,
   });
 
   final int focusMinutes,
@@ -119,9 +240,20 @@ class AppSettings {
   final String? locale;
   final double noiseVolume, wallpaperBlur, wallpaperShade, glassOpacity;
   final Map<String, double> noiseMix;
+  final List<SoundMixPreset> soundMixPresets;
   final ThemeMode themeMode;
   final AndroidTimerDisplayMode androidTimerDisplay;
   final WallpaperChoice focusWallpaper, restWallpaper;
+  final String titleTask, titleFocus, backgroundFocusMode, backgroundRestMode;
+  final double backgroundVisibilityFocus,
+      backgroundVisibilityRest,
+      backgroundBlurFocus,
+      backgroundBlurRest,
+      backgroundDimFocus,
+      backgroundDimRest,
+      glassStrength;
+  final bool monetFlow;
+  final GlassQuality glassQuality;
 
   AppSettings copyWith({
     int? focusMinutes,
@@ -144,6 +276,7 @@ class AppSettings {
     bool? whiteNoiseEnabled,
     bool? noisePauseOnBreak,
     Map<String, double>? noiseMix,
+    List<SoundMixPreset>? soundMixPresets,
     bool? onboarded,
     ThemeMode? themeMode,
     Object? locale = _unchanged,
@@ -154,6 +287,19 @@ class AppSettings {
     double? glassOpacity,
     bool? followWallpaper,
     int? themeColor,
+    String? titleTask,
+    String? titleFocus,
+    String? backgroundFocusMode,
+    String? backgroundRestMode,
+    double? backgroundVisibilityFocus,
+    double? backgroundVisibilityRest,
+    double? backgroundBlurFocus,
+    double? backgroundBlurRest,
+    double? backgroundDimFocus,
+    double? backgroundDimRest,
+    bool? monetFlow,
+    GlassQuality? glassQuality,
+    double? glassStrength,
   }) => AppSettings(
     focusMinutes: focusMinutes ?? this.focusMinutes,
     shortBreakMinutes: shortBreakMinutes ?? this.shortBreakMinutes,
@@ -176,6 +322,9 @@ class AppSettings {
     whiteNoiseEnabled: whiteNoiseEnabled ?? this.whiteNoiseEnabled,
     noisePauseOnBreak: noisePauseOnBreak ?? this.noisePauseOnBreak,
     noiseMix: noiseMix == null ? this.noiseMix : Map.unmodifiable(noiseMix),
+    soundMixPresets: soundMixPresets == null
+        ? this.soundMixPresets
+        : List.unmodifiable(soundMixPresets.take(6)),
     onboarded: onboarded ?? this.onboarded,
     themeMode: themeMode ?? this.themeMode,
     locale: identical(locale, _unchanged) ? this.locale : locale as String?,
@@ -186,6 +335,41 @@ class AppSettings {
     glassOpacity: glassOpacity ?? this.glassOpacity,
     followWallpaper: followWallpaper ?? this.followWallpaper,
     themeColor: themeColor ?? this.themeColor,
+    titleTask: titleTask == null
+        ? this.titleTask
+        : normalizeDisplayTitle(titleTask, fallback: defaultTaskTitle),
+    titleFocus: titleFocus == null
+        ? this.titleFocus
+        : normalizeDisplayTitle(titleFocus, fallback: defaultFocusTitle),
+    backgroundFocusMode: _isWallpaperMode(backgroundFocusMode)
+        ? backgroundFocusMode as String
+        : this.backgroundFocusMode,
+    backgroundRestMode: _isWallpaperMode(backgroundRestMode)
+        ? backgroundRestMode as String
+        : this.backgroundRestMode,
+    backgroundVisibilityFocus: backgroundVisibilityFocus == null
+        ? this.backgroundVisibilityFocus
+        : backgroundVisibilityFocus.clamp(0, 1).toDouble(),
+    backgroundVisibilityRest: backgroundVisibilityRest == null
+        ? this.backgroundVisibilityRest
+        : backgroundVisibilityRest.clamp(0, 1).toDouble(),
+    backgroundBlurFocus: backgroundBlurFocus == null
+        ? this.backgroundBlurFocus
+        : backgroundBlurFocus.clamp(0, 20).toDouble(),
+    backgroundBlurRest: backgroundBlurRest == null
+        ? this.backgroundBlurRest
+        : backgroundBlurRest.clamp(0, 20).toDouble(),
+    backgroundDimFocus: backgroundDimFocus == null
+        ? this.backgroundDimFocus
+        : backgroundDimFocus.clamp(0, .6).toDouble(),
+    backgroundDimRest: backgroundDimRest == null
+        ? this.backgroundDimRest
+        : backgroundDimRest.clamp(0, .6).toDouble(),
+    monetFlow: monetFlow ?? this.monetFlow,
+    glassQuality: glassQuality ?? this.glassQuality,
+    glassStrength: glassStrength == null
+        ? this.glassStrength
+        : glassStrength.clamp(.2, 1).toDouble(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -209,6 +393,7 @@ class AppSettings {
     'whiteNoiseEnabled': whiteNoiseEnabled,
     'noisePauseOnBreak': noisePauseOnBreak,
     'noiseMix': noiseMix,
+    'soundMixPresets': [for (final preset in soundMixPresets) preset.toJson()],
     'onboarded': onboarded,
     'themeMode': themeMode.name,
     'locale': locale,
@@ -219,6 +404,19 @@ class AppSettings {
     'glassOpacity': glassOpacity,
     'followWallpaper': followWallpaper,
     'themeColor': themeColor,
+    'titleTask': titleTask,
+    'titleFocus': titleFocus,
+    'backgroundFocusMode': backgroundFocusMode,
+    'backgroundRestMode': backgroundRestMode,
+    'backgroundVisibilityFocus': backgroundVisibilityFocus,
+    'backgroundVisibilityRest': backgroundVisibilityRest,
+    'backgroundBlurFocus': backgroundBlurFocus,
+    'backgroundBlurRest': backgroundBlurRest,
+    'backgroundDimFocus': backgroundDimFocus,
+    'backgroundDimRest': backgroundDimRest,
+    'monetFlow': monetFlow,
+    'glassQuality': glassQuality.name,
+    'glassStrength': glassStrength,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -245,6 +443,28 @@ class AppSettings {
               : savedDisplay);
     final mix = (json['noiseMix'] as Map<String, dynamic>? ?? {}).entries.take(
       20,
+    );
+    final rawPresets = json['soundMixPresets'];
+    final soundMixPresets = <SoundMixPreset>[];
+    if (rawPresets is List) {
+      for (final rawPreset in rawPresets.take(6)) {
+        if (rawPreset is! Map<String, dynamic>) continue;
+        try {
+          soundMixPresets.add(SoundMixPreset.fromJson(rawPreset));
+        } on FormatException {
+          // Corrupt optional presets should not reset unrelated preferences.
+        }
+      }
+    }
+    final focusBackgroundMode = _wallpaperModeFromJson(
+      json,
+      'backgroundFocusMode',
+      'focusWallpaper',
+    );
+    final restBackgroundMode = _wallpaperModeFromJson(
+      json,
+      'backgroundRestMode',
+      'restWallpaper',
     );
     const defaults = AppSettings();
     return defaults.copyWith(
@@ -276,6 +496,7 @@ class AppSettings {
         for (final entry in mix)
           entry.key: (entry.value as num).toDouble().clamp(0, 1),
       },
+      soundMixPresets: soundMixPresets,
       onboarded: json['onboarded'] as bool?,
       themeMode: ThemeMode.values.byName(
         json['themeMode'] as String? ?? 'system',
@@ -296,6 +517,70 @@ class AppSettings {
       glassOpacity: doubleSetting('glassOpacity', 1, .2, 1),
       followWallpaper: json['followWallpaper'] as bool?,
       themeColor: intSetting('themeColor', 0xffb8bef7, 0, 0xffffffff),
+      titleTask: _titleSetting(json['titleTask'], defaultTaskTitle),
+      titleFocus: _titleSetting(json['titleFocus'], defaultFocusTitle),
+      backgroundFocusMode: focusBackgroundMode,
+      backgroundRestMode: restBackgroundMode,
+      backgroundVisibilityFocus: _migratedBackgroundValue(
+        json: json,
+        key: 'backgroundVisibilityFocus',
+        legacyKey: 'focusWallpaperVisibility',
+        fallback: focusBackgroundMode == 'photo' ? 1 : 0,
+        min: 0,
+        max: 1,
+      ),
+      backgroundVisibilityRest: _migratedBackgroundValue(
+        json: json,
+        key: 'backgroundVisibilityRest',
+        legacyKey: 'restWallpaperVisibility',
+        fallback: restBackgroundMode == 'photo' ? 1 : 0,
+        min: 0,
+        max: 1,
+      ),
+      backgroundBlurFocus: _migratedBackgroundValue(
+        json: json,
+        key: 'backgroundBlurFocus',
+        legacyKey: 'wallpaperBlur',
+        fallback: 0,
+        min: 0,
+        max: 20,
+      ),
+      backgroundBlurRest: _migratedBackgroundValue(
+        json: json,
+        key: 'backgroundBlurRest',
+        legacyKey: 'wallpaperBlur',
+        fallback: 0,
+        min: 0,
+        max: 20,
+      ),
+      backgroundDimFocus: _migratedBackgroundValue(
+        json: json,
+        key: 'backgroundDimFocus',
+        legacyKey: 'wallpaperShade',
+        fallback: 0,
+        min: 0,
+        max: .6,
+      ),
+      backgroundDimRest: _migratedBackgroundValue(
+        json: json,
+        key: 'backgroundDimRest',
+        legacyKey: 'wallpaperShade',
+        fallback: 0,
+        min: 0,
+        max: .6,
+      ),
+      monetFlow: json['monetFlow'] as bool?,
+      glassQuality: GlassQuality.values
+          .where((quality) => quality.name == json['glassQuality'])
+          .firstOrNull,
+      glassStrength: _migratedBackgroundValue(
+        json: json,
+        key: 'glassStrength',
+        legacyKey: 'glassOpacity',
+        fallback: 1,
+        min: .2,
+        max: 1,
+      ),
     );
   }
 }
@@ -303,6 +588,16 @@ class AppSettings {
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(
   SettingsNotifier.new,
 );
+
+/// Read-only title bridge used by presentation widgets that can also be
+/// mounted in isolated tests without the full preferences bootstrap.
+final taskTitleProvider = Provider<String>((ref) {
+  try {
+    return ref.watch(settingsProvider).titleTask;
+  } on Object {
+    return defaultTaskTitle;
+  }
+});
 
 class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> _pending = Future.value();

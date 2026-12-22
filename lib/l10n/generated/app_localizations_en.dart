@@ -22,7 +22,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabStats => 'Stats';
 
   @override
-  String get tabSettings => 'You';
+  String get tabSettings => 'Settings';
 
   @override
   String get backgroundTimerTitle => 'Your timer keeps running';

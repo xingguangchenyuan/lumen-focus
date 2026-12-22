@@ -94,6 +94,7 @@ final timerEffectsProvider = Provider<TimerEffects>((ref) {
           active: state.isActive,
           paused: state.status == TimerStatus.paused,
           allowPause: allowPause,
+          taskTitle: state.taskTitle,
           sessionId: state.sessionId ?? state.transitionSessionId,
           revision: state.revision,
           controlGeneration: state.controlGeneration,
@@ -443,6 +444,7 @@ class TimerController extends Notifier<TimerState> {
       endAt: null,
       startedAt: null,
       sessionId: null,
+      note: '',
       nextPhase: null,
       nextAutoStart: false,
       intervals: const <FocusInterval>[],
@@ -465,6 +467,11 @@ class TimerController extends Notifier<TimerState> {
   }
 
   Future<void> _continueAfterCompletion() async {
+    // A lifecycle reconcile may run while an active session is still valid.
+    // Only a durable finished snapshot may consume its next-phase marker.
+    // Without this guard, a stale nextPhase field could advance a running
+    // focus session to a break merely because the app returned to foreground.
+    if (state.status != TimerStatus.finished) return;
     final phase = state.nextPhase;
     if (phase == null || state.pendingCompletion != null) return;
     final autoStart = state.nextAutoStart;
@@ -513,6 +520,7 @@ class TimerController extends Notifier<TimerState> {
         endAt: deadline,
         intervals: const <FocusInterval>[],
         runningSegmentAt: now,
+        note: '',
         transition: TimerTransition.start,
         transitionSessionId: id,
         originalDeadline: deadline,
@@ -684,6 +692,23 @@ class TimerController extends Notifier<TimerState> {
     return true;
   }
 
+  /// Appends a quick thought to the active focus session's durable journal.
+  /// Notes are carried by the completion outbox into the existing session
+  /// record, so no database migration is needed.
+  Future<bool> addFocusNote(String text) => _run(() async {
+    final note = text.trim();
+    if (note.isEmpty ||
+        state.phase != TimerPhase.focus ||
+        !state.isActive ||
+        state.sessionId == null) {
+      return false;
+    }
+    final combined = state.note.isEmpty ? note : '${state.note}\n$note';
+    if (combined.length > 50000) return false;
+    await _commit(state.copyWith(note: combined, error: null));
+    return true;
+  });
+
   Future<bool> startForTask(String? taskId) => _run(() async {
     if (state.status != TimerStatus.idle || state.settlementPending) {
       return false;
@@ -801,6 +826,7 @@ class TimerController extends Notifier<TimerState> {
       taskTitle: state.taskTitle,
       projectId: state.projectId,
       completed: completed,
+      note: state.note,
       intervals: intervals,
     );
   }

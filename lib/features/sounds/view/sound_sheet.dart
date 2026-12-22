@@ -83,6 +83,63 @@ class SoundSheet extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 18),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 2,
+              children: [
+                Text(
+                  context.t('声音场景', 'Sound scenes'),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                TextButton.icon(
+                  onPressed: selectedCount == 0
+                      ? null
+                      : () => unawaited(_saveScene(context, ref)),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text(context.t('保存当前混音', 'Save current mix')),
+                ),
+              ],
+            ),
+            if (settings.soundMixPresets.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  selectedCount == 0
+                      ? context.t(
+                          '先选几种声音，就能保存成一键切换的场景。',
+                          'Select sounds to save a one-tap scene.',
+                        )
+                      : context.t(
+                          '保存后可随时一键切换这组声音。',
+                          'Save this mix to switch back to it anytime.',
+                        ),
+                  style: TextStyle(color: context.muted, fontSize: 12),
+                ),
+              ),
+            if (settings.soundMixPresets.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final preset in settings.soundMixPresets)
+                      InputChip(
+                        label: Text(preset.name),
+                        selected: _sameMix(settings.noiseMix, preset.mix),
+                        onPressed: () => unawaited(_applyScene(ref, preset)),
+                        onDeleted: () => _deleteScene(context, ref, preset),
+                        deleteButtonTooltipMessage: context.t(
+                          '删除声音场景',
+                          'Delete sound scene',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 4),
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -317,6 +374,179 @@ class SoundSheet extends ConsumerWidget {
           ),
     );
   }
+
+  Future<void> _saveScene(BuildContext context, WidgetRef ref) async {
+    final name = await showGlassSheet<String>(
+      context,
+      builder: (_) => const _SoundMixNameSheet(),
+    );
+    final cleanName = name?.trim();
+    if (cleanName == null || cleanName.isEmpty || !context.mounted) return;
+    final settings = ref.read(settingsProvider);
+    final mix = Map<String, double>.unmodifiable({
+      for (final entry in settings.noiseMix.entries)
+        if (entry.value > 0) entry.key: entry.value,
+    });
+    final sameName = settings.soundMixPresets.indexWhere(
+      (preset) => preset.name.toLowerCase() == cleanName.toLowerCase(),
+    );
+    if (sameName < 0 && settings.soundMixPresets.length >= 6) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            context.t(
+              '最多保存 6 个声音场景；请先删除一个场景。',
+              'Up to six sound scenes can be saved. Delete one to add another.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    final preset = SoundMixPreset(
+      id: sameName < 0
+          ? DateTime.now().microsecondsSinceEpoch.toRadixString(36)
+          : settings.soundMixPresets[sameName].id,
+      name: cleanName,
+      mix: mix,
+    );
+    final next = [...settings.soundMixPresets];
+    if (sameName < 0) {
+      next.add(preset);
+    } else {
+      next[sameName] = preset;
+    }
+    await ref
+        .read(settingsProvider.notifier)
+        .update((current) => current.copyWith(soundMixPresets: next));
+  }
+
+  Future<void> _applyScene(WidgetRef ref, SoundMixPreset preset) async {
+    await ref
+        .read(settingsProvider.notifier)
+        .update(
+          (current) => current.copyWith(
+            noiseMix: preset.mix,
+            whiteNoiseEnabled: preset.mix.values.any((value) => value > 0),
+          ),
+        );
+  }
+
+  void _deleteScene(
+    BuildContext context,
+    WidgetRef ref,
+    SoundMixPreset preset,
+  ) {
+    final current = ref.read(settingsProvider);
+    final next = current.soundMixPresets
+        .where((item) => item.id != preset.id)
+        .toList(growable: false);
+    unawaited(
+      ref
+          .read(settingsProvider.notifier)
+          .update((settings) => settings.copyWith(soundMixPresets: next)),
+    );
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          context.t('已删除“${preset.name}”', 'Deleted “${preset.name}”'),
+        ),
+        action: SnackBarAction(
+          label: context.t('撤销', 'Undo'),
+          onPressed: () {
+            final latest = ref.read(settingsProvider);
+            if (latest.soundMixPresets.length >= 6 ||
+                latest.soundMixPresets.any((item) => item.id == preset.id)) {
+              return;
+            }
+            unawaited(
+              ref
+                  .read(settingsProvider.notifier)
+                  .update(
+                    (settings) => settings.copyWith(
+                      soundMixPresets: [...latest.soundMixPresets, preset],
+                    ),
+                  ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  bool _sameMix(Map<String, double> current, Map<String, double> saved) =>
+      soundscapes.every(
+        (sound) =>
+            ((current[sound.id] ?? 0) - (saved[sound.id] ?? 0)).abs() < .005,
+      );
+}
+
+class _SoundMixNameSheet extends StatefulWidget {
+  const _SoundMixNameSheet();
+
+  @override
+  State<_SoundMixNameSheet> createState() => _SoundMixNameSheetState();
+}
+
+class _SoundMixNameSheetState extends State<_SoundMixNameSheet> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = _controller.text.trim();
+    if (value.isEmpty) return;
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            context.t('给这组声音起个名字', 'Name this sound scene'),
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLength: 40,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              hintText: context.t('例如：雨夜阅读', 'For example: Rainy reading'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(context.t('取消', 'Cancel')),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _controller.text.trim().isEmpty ? null : _submit,
+                child: Text(context.t('保存场景', 'Save scene')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _SoundMark extends StatelessWidget {

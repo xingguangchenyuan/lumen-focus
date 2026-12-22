@@ -125,7 +125,7 @@ abstract class AppLocalizations {
   /// No description provided for @tabSettings.
   ///
   /// In en, this message translates to:
-  /// **'You'**
+  /// **'Settings'**
   String get tabSettings;
 
   /// No description provided for @backgroundTimerTitle.

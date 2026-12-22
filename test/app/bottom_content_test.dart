@@ -2,11 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:lumen_focus/features/settings/view/settings_page.dart';
 import 'package:lumen_focus/features/timer/view/focus_page.dart';
 import 'package:lumen_focus/features/timer/widgets/focus_reflection.dart';
 
-import 'app_smoke_test.dart' show navigateTab, openApp, pumpApp;
+import 'app_smoke_test.dart' show openApp, pumpApp;
 
 void main() {
   setUpAll(() => initializeDateFormatting());
@@ -46,25 +45,4 @@ void main() {
       },
     );
   }
-
-  testWidgets('profile content ends close to the navigation capsule', (
-    tester,
-  ) async {
-    final harness = await openApp(tester, locale: 'zh');
-    try {
-      await navigateTab(tester, '我的');
-      final page = find.byType(SettingsPage);
-      final scroll = find.descendant(
-        of: page,
-        matching: find.byType(SingleChildScrollView),
-      );
-      await tester.drag(scroll, const Offset(0, -1800));
-      await pumpApp(tester);
-      final footer = tester.getRect(find.text('一段专注，一段留白。'));
-      expect(tester.getRect(page).bottom - footer.bottom, closeTo(24, 1));
-      expect(tester.takeException(), isNull);
-    } finally {
-      await harness.close(tester);
-    }
-  });
 }

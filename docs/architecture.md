@@ -41,6 +41,8 @@ v3 的两张表让“重复规则”和“某一天的任务实例”分开：�
 
 可替换端口包括 clock、journal、session writer、configuration 和 effects。修改计时规则应先测试端口，不要把数据库和平台调用移入表盘组件。
 
+专注中的快速记事写入既有 timer journal 的可选 `note` 字段，旧 journal 缺少该字段时按空字符串恢复。完成、跳过或放弃时由完成 outbox 把备注写进 `FocusSession.note`；记录页和备份沿用现有 session 模型，不增加数据库迁移。
+
 新增阶段时：更新 `TimerPhase`、`TimerConfiguration`、阶段文案、结算策略和提醒显示；验证旧备份兼容，再更新迁移。
 
 ## 手机平台边界
@@ -61,6 +63,8 @@ v3 的两张表让“重复规则”和“某一天的任务实例”分开：�
 
 Android 悬浮小窗和顶部胶囊是同一原生窗口的两种布局，不是系统 Live Updates。窗口由已运行的前台服务引擎拥有，读取同一份计时快照；用绝对截止时间绘制倒计时，不维护第二个计时状态。窗口只在应用退到后台、屏幕已解锁且悬浮权限有效时显示。暂停／继续沿用通知动作协议，在原计时队列校验会话、控制代号及期限；引擎销毁时清理窗口。iOS 和 Web 不注册或显示此功能。
 
+Android 主屏计时小组件有独立于 `flutter_foreground_task` 的 app-private SharedPreferences 快照。Flutter 在同步前台计时投影时发布阶段、截止时间、暂停剩余量、会话标识和可选任务标题；组件的 `onUpdate` 与到期广播都能在 Flutter engine 不运行时重读该快照。运行态由 RemoteViews `Chronometer` 本地倒计时，暂停态显示静态剩余时间，到期时原生 alarm 更新成待机卡片。点按卡片通过显式 Activity Intent 进入 `/focus`。第一版只展示和打开计时，不在 RemoteViews 中修改 timer journal 或提供暂停/继续按钮。它不需要悬浮窗权限；组件缩放和厂商 launcher 的实际表现仍须真机验收。iOS Live Activity 尚未实现。
+
 ## 页面与导航
 
 使用 go_router `StatefulShellRoute` 保持四个分支状态。`LumenShell` 独立管理壁纸、底部胶囊和返回行为。专注运行时隐藏导航，沉浸模式隐藏其他控件。`BranchDeck` 负责轻微淡入位移，并关闭后台分支 ticker。
@@ -72,6 +76,8 @@ Android 悬浮小窗和顶部胶囊是同一原生窗口的两种布局，不是
 壁纸存储、素材目录、预处理图片、调色板和 UI 分离。模糊在独立处理阶段生成，图片层有 RepaintBoundary。照片会限制像素数并归一化裁剪；相册中断恢复仍由手机平台能力处理。
 
 声音目录以稳定字符串 ID 定位本地 WAV。新增声音需同时添加素材、目录项目、权限无关的试听和循环边界验证。不要在计时页面创建播放器；由混音 controller 管理生命周期和音量。
+
+可保存最多 6 个有名称的本地混音场景，包含各轨道音量并随 `AppSettings` 持久化和备份。应用场景只替换当前混音配置，不创建额外播放器；空混音不会被保存为场景。
 
 ## 备份
 

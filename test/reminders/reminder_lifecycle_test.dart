@@ -150,6 +150,7 @@ class FakeForeground implements ForegroundTimerPort {
     required String phase,
     required bool chinese,
     String? sessionId,
+    String? taskTitle,
     int revision = 0,
     int? sourceRevision,
     DateTime? actionDeadline,
@@ -470,16 +471,19 @@ void main() {
     expect(h.platform.initializationAttempts, 0);
   });
 
-  test('permission request returns OS state if reminder initialization fails', () async {
-    final h = ReminderHarness();
-    addTearDown(h.dispose);
-    h.platform.failInitialization = 1;
+  test(
+    'permission request returns OS state if reminder initialization fails',
+    () async {
+      final h = ReminderHarness();
+      addTearDown(h.dispose);
+      h.platform.failInitialization = 1;
 
-    final permissions = await h.service.requestPermissions();
-    expect(permissions.notifications, isTrue);
-    expect(h.platform.initializationAttempts, 1);
-    expect(h.platform.permissionReads, greaterThan(0));
-  });
+      final permissions = await h.service.requestPermissions();
+      expect(permissions.notifications, isTrue);
+      expect(h.platform.initializationAttempts, 1);
+      expect(h.platform.permissionReads, greaterThan(0));
+    },
+  );
 
   test('same endAt is resynchronized after exact permission flips', () async {
     final h = ReminderHarness();

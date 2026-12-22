@@ -72,8 +72,8 @@ void main() {
       await tester.tap(find.text('Continue'), warnIfMissed: false);
       await tester.pumpAndSettle();
 
-      expect(find.text('Find your focus view'), findsOneWidget);
-      expect(find.text('Start with a small goal'), findsNothing);
+      expect(find.text('Choose an appearance'), findsOneWidget);
+      expect(find.text('Set a daily goal'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -87,7 +87,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('Find your focus view'), findsOneWidget);
+      expect(find.text('Choose an appearance'), findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -128,10 +128,10 @@ void main() {
       expect(find.text('Time to focus.\nSpace to breathe.'), findsOneWidget);
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
-      expect(find.text('Find your focus view'), findsOneWidget);
+      expect(find.text('Choose an appearance'), findsOneWidget);
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
-      expect(find.text('Start with a small goal'), findsOneWidget);
+      expect(find.text('Set a daily goal'), findsOneWidget);
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).onboarded, isTrue);
@@ -163,7 +163,7 @@ void main() {
       await tester.tap(find.text('Continue to notification permission'));
       await tester.pumpAndSettle();
       expect(reminders.requests, 1);
-      await tester.tap(find.text('Start focusing'));
+      await tester.tap(find.text('Enter Lumen'));
       await tester.pumpAndSettle();
       expect(repository.savedGoals.single.target, 8);
       expect(container.read(settingsProvider).onboarded, isTrue);

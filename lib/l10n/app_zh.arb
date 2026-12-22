@@ -4,7 +4,7 @@
   "tabFocus": "专注",
   "tabTasks": "任务",
   "tabStats": "统计",
-  "tabSettings": "我的",
+  "tabSettings": "设置",
   "backgroundTimerTitle": "计时仍在后台继续",
   "backgroundTimerDescription": "离开应用后，刻光仍会按原定时间计时。开启通知后，计时结束时会收到提醒。",
   "stayInApp": "留在这里",

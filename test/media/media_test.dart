@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -6,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lumen_focus/app/settings.dart';
+import 'package:lumen_focus/data/providers.dart';
 import 'package:lumen_focus/features/sounds/providers/sound_provider.dart';
 import 'package:lumen_focus/features/sounds/view/sound_sheet.dart';
 import 'package:lumen_focus/features/wallpaper/providers/wallpaper_catalog.dart';
 import 'package:lumen_focus/features/wallpaper/providers/wallpaper_provider.dart';
 import 'package:lumen_focus/features/wallpaper/providers/wallpaper_storage.dart';
 import 'package:lumen_focus/features/wallpaper/widgets/builtin_wallpaper_grid.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FixedSettings extends SettingsNotifier {
   _FixedSettings(this.settings);
@@ -172,5 +175,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Rain'), findsOneWidget);
+  });
+
+  testWidgets('sound scenes save and reapply the current local mix', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      settingsKey: jsonEncode(const AppSettings().toJson()),
+    });
+    final preferences = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        preferencesProvider.overrideWithValue(preferences),
+        soundProvider.overrideWith(_SilentSounds.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          home: const Scaffold(body: SoundSheet()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rain'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save current mix'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Rainy focus');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save scene'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(settingsProvider).soundMixPresets.single.name,
+      'Rainy focus',
+    );
+    await tester.tap(find.text('Rain'));
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).noiseMix['rain'], 0);
+    await tester.tap(find.widgetWithText(InputChip, 'Rainy focus'));
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).noiseMix['rain'], .55);
+    expect(tester.takeException(), isNull);
   });
 }

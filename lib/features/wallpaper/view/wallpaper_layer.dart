@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/settings.dart';
+import '../../../app/lumen_tokens.dart';
 import '../../../core/glass_backdrop.dart';
 import '../providers/wallpaper_catalog.dart';
 import '../providers/wallpaper_provider.dart';
@@ -110,8 +111,13 @@ class WallpaperGlassBackdrop extends ConsumerWidget {
 }
 
 class WallpaperLayer extends ConsumerWidget {
-  const WallpaperLayer({super.key, required this.isBreak});
+  const WallpaperLayer({
+    super.key,
+    required this.isBreak,
+    this.monetOnly = false,
+  });
   final bool isBreak;
+  final bool monetOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -119,51 +125,185 @@ class WallpaperLayer extends ConsumerWidget {
       settingsProvider.select(
         (s) => (
           choice: isBreak ? s.restWallpaper : s.focusWallpaper,
-          blur: s.wallpaperBlur,
-          shade: s.wallpaperShade,
+          mode: isBreak ? s.backgroundRestMode : s.backgroundFocusMode,
+          visibility: isBreak
+              ? s.backgroundVisibilityRest
+              : s.backgroundVisibilityFocus,
+          blur: isBreak ? s.backgroundBlurRest : s.backgroundBlurFocus,
+          dim: isBreak ? s.backgroundDimRest : s.backgroundDimFocus,
+          flow: s.monetFlow,
         ),
       ),
     );
-    final palette = ref.watch(wallpaperPaletteProvider(isBreak)).asData?.value;
+    if (settings.mode != 'photo' ||
+        settings.visibility <= 0 ||
+        settings.choice.kind != WallpaperKind.photo) {
+      return MonetBackground(flow: settings.flow);
+    }
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          AnimatedSwitcher(
+          MonetBackground(flow: settings.flow),
+          AnimatedOpacity(
+            opacity: monetOnly ? 0 : settings.visibility.clamp(0.0, 1.0),
             duration: reduceMotion
                 ? Duration.zero
-                : const Duration(milliseconds: 600),
-            switchInCurve: Curves.easeInOut,
-            switchOutCurve: Curves.easeInOut,
-            layoutBuilder: (current, previous) =>
-                Stack(fit: StackFit.expand, children: [...previous, ?current]),
-            child: WallpaperImage(
-              key: ValueKey(
-                '${settings.choice.hashCode}_${settings.blur.round()}',
-              ),
-              choice: settings.choice,
-              blur: settings.blur,
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                WallpaperImage(
+                  key: ValueKey(
+                    '${settings.choice.hashCode}_${settings.blur.round()}',
+                  ),
+                  choice: settings.choice,
+                  blur: settings.blur + (1 - settings.visibility) * 12,
+                ),
+                ColoredBox(
+                  color: Colors.black.withValues(
+                    alpha: (settings.dim + (1 - settings.visibility) * .16)
+                        .clamp(0.0, .6),
+                  ),
+                ),
+              ],
             ),
-          ),
-          ColoredBox(
-            color: Colors.black.withValues(
-              alpha: palette?.effectiveShade ?? settings.shade,
-            ),
-          ),
-          if ((palette?.effectiveLighten ?? 0) > 0)
-            ColoredBox(
-              color: Colors.white.withValues(alpha: palette!.effectiveLighten),
-            ),
-          // Low, quiet falloff keeps bottom navigation readable without frosting
-          // the entire photograph, preserving the horizon as the signature.
-          const DecoratedBox(
-            decoration: BoxDecoration(gradient: wallpaperFalloff),
           ),
         ],
       ),
     );
   }
+}
+
+class MonetBackground extends StatefulWidget {
+  const MonetBackground({super.key, this.flow = true});
+  final bool flow;
+
+  @override
+  State<MonetBackground> createState() => _MonetBackgroundState();
+}
+
+class _MonetBackgroundState extends State<MonetBackground>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _flow = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 24),
+  );
+  bool _reducedMotion = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.flow) _flow.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (_reducedMotion == reduce) return;
+    _reducedMotion = reduce;
+    if (reduce || !widget.flow) {
+      _flow.stop();
+      _flow.value = 0;
+    } else {
+      _flow.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(MonetBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.flow == widget.flow) return;
+    if (!widget.flow || _reducedMotion) {
+      _flow.stop();
+      _flow.value = 0;
+    } else {
+      _flow.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _flow.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: AnimatedBuilder(
+      animation: _flow,
+      builder: (context, _) => CustomPaint(
+        painter: _MonetPainter(
+          tokens: context.lumen,
+          progress: _reducedMotion || !widget.flow ? 0 : _flow.value,
+          dark: Theme.of(context).brightness == Brightness.dark,
+        ),
+        child: const SizedBox.expand(),
+      ),
+    ),
+  );
+}
+
+class _MonetPainter extends CustomPainter {
+  const _MonetPainter({
+    required this.tokens,
+    required this.progress,
+    required this.dark,
+  });
+
+  final LumenTokens tokens;
+  final double progress;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawColor(tokens.canvas, BlendMode.src);
+    final colors = [
+      tokens.ambientPeach,
+      tokens.ambientSand,
+      tokens.ambientMist,
+      tokens.ambientLilac,
+      tokens.ambientSage,
+    ];
+    const centers = [
+      Offset(.14, .22),
+      Offset(.85, .28),
+      Offset(.32, .70),
+      Offset(.78, .82),
+      Offset(.52, .44),
+    ];
+    const phases = [0.1, 1.7, 2.9, 4.1, 5.3];
+    final extent = math.max(size.width, size.height) * .72;
+    for (var index = 0; index < colors.length; index++) {
+      final angle = progress * math.pi * 2 + phases[index];
+      final center = Offset(
+        (centers[index].dx + math.cos(angle) * .045) * size.width,
+        (centers[index].dy + math.sin(angle * .83) * .04) * size.height,
+      );
+      final radius = extent * (index.isEven ? .58 : .50);
+      final rect = Rect.fromCircle(center: center, radius: radius);
+      final alpha = dark ? .38 : .48;
+      final paint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            colors[index].withValues(alpha: alpha),
+            colors[index].withValues(alpha: alpha * .45),
+            colors[index].withValues(alpha: 0),
+          ],
+          stops: const [0, .42, 1],
+        ).createShader(rect);
+      canvas.drawCircle(center, radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MonetPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.tokens != tokens ||
+      oldDelegate.dark != dark;
 }
 
 class WallpaperImage extends ConsumerWidget {

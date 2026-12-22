@@ -670,6 +670,7 @@ class _ForegroundRecorder implements ForegroundTimerPort {
     required String phase,
     required bool chinese,
     String? sessionId,
+    String? taskTitle,
     int revision = 0,
     int? sourceRevision,
     DateTime? actionDeadline,

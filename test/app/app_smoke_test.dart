@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:prism_ui/liquid_glass.dart';
+import 'package:prism_ui/navigation_dock.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:lumen_focus/app/lumen_app.dart';
@@ -154,8 +157,15 @@ void expectNoFallbackText() {
   );
 }
 
+Finder _tab(String label) => find
+    .descendant(
+      of: find.byType(NavigationDock),
+      matching: find.bySemanticsLabel(label),
+    )
+    .hitTestable();
+
 Future<void> navigateTab(WidgetTester tester, String label) async {
-  final tab = find.bySemanticsLabel(label).hitTestable();
+  final tab = _tab(label);
   expect(tab, findsOneWidget);
   await tester.tap(tab);
   await pumpApp(tester);
@@ -199,7 +209,9 @@ void main() {
           await navigateTab(tester, chinese ? '任务' : 'Tasks');
           debugPrint('smoke: tasks route ready');
           expect(find.byType(TasksPage), findsOneWidget);
-          expect(tester.takeException(), isNull);
+          final taskPageError = tester.takeException();
+          if (taskPageError != null) debugPrint('$taskPageError');
+          expect(taskPageError, isNull);
           expectNoFallbackText();
           debugPrint('smoke: opening task editor');
           await tester.tap(find.byType(FloatingActionButton));
@@ -242,12 +254,14 @@ void main() {
           await pumpApp(tester);
           expect(tester.takeException(), isNull);
           expectNoFallbackText();
-          await navigateTab(tester, chinese ? '我的' : 'You');
+          await navigateTab(tester, chinese ? '设置' : 'Settings');
           expect(find.byType(SettingsPage), findsOneWidget);
           expect(tester.takeException(), isNull);
           expectNoFallbackText();
 
-          await navigateTab(tester, chinese ? '专注' : 'Focus');
+          await tester.binding.handlePopRoute();
+          await pumpApp(tester);
+          expect(find.byType(FocusPage), findsOneWidget);
           final main = find.byKey(const Key('timer-main-button'));
           await tester.ensureVisible(main);
           await tester.tap(main);
@@ -257,6 +271,7 @@ void main() {
             harness.container.read(timerProvider).status,
             TimerStatus.running,
           );
+          expect(find.byType(NavigationDock), findsNothing);
           expect(tester.takeException(), isNull);
           expectNoFallbackText();
           await tester.tap(main);
@@ -266,6 +281,7 @@ void main() {
             harness.container.read(timerProvider).status,
             TimerStatus.paused,
           );
+          expect(find.byType(NavigationDock), findsOneWidget);
           expect(
             harness.preferences.getString(timerStorageKey),
             contains('paused'),
@@ -278,6 +294,56 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'dock taps and drags stay silent with haptics on and commit only on release',
+    (tester) async {
+      final harness = await openApp(tester, locale: 'zh');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final vibrations = <MethodCall>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') vibrations.add(call);
+        return null;
+      });
+      try {
+        final settings = harness.container.read(settingsProvider.notifier);
+        await settings.update((s) => s.copyWith(vibration: true));
+        await pumpApp(tester);
+        expect(find.byType(LiquidGlass), findsWidgets);
+        await navigateTab(tester, '任务');
+        final start = tester.getCenter(_tab('任务'));
+        final middle = tester.getCenter(_tab('统计'));
+        final end = tester.getCenter(_tab('设置'));
+        final gesture = await tester.startGesture(start);
+        await tester.pump(const Duration(milliseconds: 80));
+        await gesture.moveTo(middle);
+        await tester.pump(const Duration(milliseconds: 80));
+        await gesture.moveTo(end);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byType(TasksPage), findsOneWidget);
+        await gesture.up();
+        await pumpApp(tester);
+        expect(find.byType(SettingsPage), findsOneWidget);
+        await settings.update(
+          (s) => s.copyWith(glassQuality: GlassQuality.off),
+        );
+        await pumpApp(tester);
+        expect(find.byType(LiquidGlass), findsNothing);
+        final cancel = await tester.startGesture(end);
+        await cancel.moveTo(start);
+        await cancel.cancel();
+        await pumpApp(tester);
+        expect(find.byType(SettingsPage), findsOneWidget);
+        await navigateTab(tester, '专注');
+        expect(find.byType(FocusPage), findsOneWidget);
+        expect(vibrations, isEmpty);
+        expect(tester.takeException(), isNull);
+      } finally {
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        await harness.close(tester);
+      }
+    },
+  );
 
   testWidgets(
     'onboarding finishes into focus and keeps shell navigation alive',
@@ -300,7 +366,7 @@ void main() {
           expect(tester.takeException(), isNull);
           expectNoFallbackText();
         }
-        await tester.tap(find.text('Start focusing'));
+        await tester.tap(find.text('Enter Lumen'));
         await pumpApp(tester);
         expect(harness.container.read(settingsProvider).onboarded, isTrue);
         expect(
@@ -323,6 +389,7 @@ void main() {
         expectNoFallbackText();
         await navigateTab(tester, 'Tasks');
         expect(find.byType(TasksPage), findsOneWidget);
+        expect(tester.takeException(), isNull);
         await navigateTab(tester, 'Stats');
         expect(find.byType(StatsPage), findsOneWidget);
         expect(tester.takeException(), isNull);

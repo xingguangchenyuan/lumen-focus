@@ -2,14 +2,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_ui/navigation_dock.dart';
 
 import '../core/ui.dart';
+import '../core/lumen_icons.dart';
+import 'lumen_tokens.dart';
 import '../data/models.dart';
 import '../features/goals/widgets/goal_celebration_host.dart';
 import '../features/timer/providers/timer_provider.dart';
 import '../features/wallpaper/view/wallpaper_layer.dart';
 import '../l10n/generated/app_localizations.dart';
-import 'settings.dart';
 
 class LumenShell extends ConsumerStatefulWidget {
   const LumenShell({super.key, required this.navigation});
@@ -89,9 +91,6 @@ class _LumenShellState extends ConsumerState<LumenShell> {
             timer.phase == TimerPhase.focus &&
             timer.status == TimerStatus.running);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final vibration = ref.watch(
-      settingsProvider.select((value) => value.vibration),
-    );
     final media = MediaQuery.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
@@ -113,11 +112,14 @@ class _LumenShellState extends ConsumerState<LumenShell> {
           }
         },
         child: Material(
-          color: nightFallback(isDark),
+          color: context.lumen.canvas,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              WallpaperLayer(isBreak: timer.phase != TimerPhase.focus),
+              WallpaperLayer(
+                isBreak: timer.phase != TimerPhase.focus,
+                monetOnly: !atFocus,
+              ),
               GoalCelebrationHost(
                 child: BackdropGroup(
                   child: Scaffold(
@@ -131,14 +133,7 @@ class _LumenShellState extends ConsumerState<LumenShell> {
                       alignment: Alignment.topCenter,
                       child: hideNav
                           ? const SizedBox(width: double.infinity)
-                          : _NavigationCapsule(
-                              index: navigation.currentIndex,
-                              onSelect: (index) {
-                                if (index == navigation.currentIndex) return;
-                                if (vibration) context.haptics.selectionClick();
-                                navigation.goBranch(index);
-                              },
-                            ),
+                          : _NavigationCapsule(navigation: navigation),
                     ),
                   ),
                 ),
@@ -151,102 +146,40 @@ class _LumenShellState extends ConsumerState<LumenShell> {
   }
 }
 
-Color nightFallback(bool isDark) =>
-    isDark ? const Color(0xff10182b) : const Color(0xffe9eaf3);
-
 class _NavigationCapsule extends StatelessWidget {
-  const _NavigationCapsule({required this.index, required this.onSelect});
-  final int index;
-  final ValueChanged<int> onSelect;
+  const _NavigationCapsule({required this.navigation});
+
+  final StatefulNavigationShell navigation;
 
   @override
   Widget build(BuildContext context) {
     final copy = AppLocalizations.of(context);
-    final entries = [
-      (Icons.timer_outlined, Icons.timer_rounded, copy.tabFocus),
-      (Icons.checklist_rounded, Icons.checklist_rtl_rounded, copy.tabTasks),
-      (Icons.bar_chart_outlined, Icons.bar_chart_rounded, copy.tabStats),
-      (Icons.person_outline_rounded, Icons.person_rounded, copy.tabSettings),
-    ];
-    final colors = Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(15, 0, 15, 9),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: GlassCard(
-            borderRadius: 31,
-            padding: const EdgeInsets.all(5),
-            child: Row(
-              children: [
-                for (final (i, entry) in entries.indexed)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: i == index,
-                      label: entry.$3,
-                      onTap: () => onSelect(i),
-                      child: InkWell(
-                        onTap: () => onSelect(i),
-                        borderRadius: BorderRadius.circular(25),
-                        excludeFromSemantics: true,
-                        child: ExcludeSemantics(
-                          child: AnimatedContainer(
-                            duration: MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : const Duration(milliseconds: 260),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 3,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(25),
-                              color: i == index
-                                  ? colors.primaryContainer.withValues(
-                                      alpha: .85,
-                                    )
-                                  : Colors.transparent,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  i == index ? entry.$2 : entry.$1,
-                                  size: 22,
-                                  color: i == index
-                                      ? colors.onPrimaryContainer
-                                      : context.fg,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  entry.$3,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    height: 1.20,
-                                    fontWeight: i == index
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: i == index
-                                        ? colors.onPrimaryContainer
-                                        : context.fg,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+      bottom: false,
+      child: NavigationDock(
+        destinations: [
+          NavigationDockDestination(
+            icon: LumenIcons.timer,
+            label: copy.tabFocus,
           ),
-        ),
+          NavigationDockDestination(
+            icon: LumenIcons.listChecks,
+            label: copy.tabTasks,
+          ),
+          NavigationDockDestination(
+            icon: LumenIcons.chartBar,
+            label: copy.tabStats,
+          ),
+          NavigationDockDestination(
+            icon: LumenIcons.settings,
+            label: copy.tabSettings,
+          ),
+        ],
+        selectedIndex: navigation.currentIndex,
+        onSelected: (index) {
+          if (index != navigation.currentIndex) navigation.goBranch(index);
+        },
       ),
     );
   }

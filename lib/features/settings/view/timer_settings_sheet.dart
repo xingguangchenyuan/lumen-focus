@@ -114,6 +114,16 @@ class _TimerSettingsSheetState extends ConsumerState<TimerSettingsSheet> {
       ('50 / 10', 50, 10, 20, 4),
       ('90 / 20', 90, 20, 30, 2),
     ];
+    final String? selectedPreset = builtins
+        .where(
+          (preset) =>
+              settings.focusMinutes == preset.$2 &&
+              settings.shortBreakMinutes == preset.$3 &&
+              settings.longBreakMinutes == preset.$4 &&
+              settings.longBreakEvery == preset.$5,
+        )
+        .firstOrNull
+        ?.$1;
     return SettingsSheetLayout(
       title: context.l10n.copy0ad5b990e9,
       subtitle: context.l10n.copy9ca27ae3f2,
@@ -124,37 +134,27 @@ class _TimerSettingsSheetState extends ConsumerState<TimerSettingsSheet> {
           rounds: settings.longBreakEvery,
         ),
         SettingsGroupLabel(context.l10n.copy708c99b3ef),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
+        LumenSegmentedControl<String>(
+          segments: [
             for (final preset in builtins)
-              ChoiceChip(
-                label: Text(preset.$1),
-                showCheckmark: false,
-                selected:
-                    settings.focusMinutes == preset.$2 &&
-                    settings.shortBreakMinutes == preset.$3 &&
-                    settings.longBreakMinutes == preset.$4 &&
-                    settings.longBreakEvery == preset.$5,
-                selectedColor: context.accent.withValues(alpha: .18),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                onSelected: (_) {
-                  context.haptics.selectionClick();
-                  _update(
-                    (s) => s.copyWith(
-                      focusMinutes: preset.$2,
-                      shortBreakMinutes: preset.$3,
-                      longBreakMinutes: preset.$4,
-                      longBreakEvery: preset.$5,
-                    ),
-                  );
-                },
-              ),
+              ButtonSegment(value: preset.$1, label: Text(preset.$1)),
           ],
+          value: selectedPreset,
+          onChanged: (name) {
+            final preset = builtins.firstWhere((item) => item.$1 == name);
+            context.haptics.selectionClick();
+            _update(
+              (s) => s.copyWith(
+                focusMinutes: preset.$2,
+                shortBreakMinutes: preset.$3,
+                longBreakMinutes: preset.$4,
+                longBreakEvery: preset.$5,
+              ),
+            );
+          },
+          selectedForegroundColor: context.accent,
+          foregroundColor: context.fg,
+          indicatorColor: context.accent.withValues(alpha: .16),
         ),
         SettingsSlider(
           title: context.l10n.copy6cadcf1b63,

@@ -233,36 +233,26 @@ class SettingsChoices<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
+  Widget build(BuildContext context) => LumenSegmentedControl<T>(
+    segments: [
       for (final entry in choices.entries)
-        ChoiceChip(
-          label: Text(entry.value),
-          selected: value == entry.key,
-          showCheckmark: false,
-          materialTapTargetSize: MaterialTapTargetSize.padded,
-          labelStyle: TextStyle(
-            color: value == entry.key ? context.accent : context.fg,
-            fontWeight: value == entry.key ? FontWeight.w600 : FontWeight.w400,
+        ButtonSegment(
+          value: entry.key,
+          label: Text(
+            entry.value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          selectedColor: context.accent.withValues(alpha: .16),
-          backgroundColor: context.fg.withValues(alpha: .04),
-          side: BorderSide(
-            color: value == entry.key
-                ? context.accent.withValues(alpha: .5)
-                : context.muted.withValues(alpha: .14),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          onSelected: (selected) {
-            if (selected) {
-              context.haptics.selectionClick();
-              onChanged(entry.key);
-            }
-          },
         ),
     ],
+    value: value,
+    onChanged: (next) {
+      context.haptics.selectionClick();
+      onChanged(next);
+    },
+    selectedForegroundColor: context.accent,
+    foregroundColor: context.fg,
+    indicatorColor: context.accent.withValues(alpha: .16),
   );
 }
 

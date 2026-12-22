@@ -22,7 +22,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabStats => '统计';
 
   @override
-  String get tabSettings => '我的';
+  String get tabSettings => '设置';
 
   @override
   String get backgroundTimerTitle => '计时仍在后台继续';

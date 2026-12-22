@@ -1,0 +1,1915 @@
+// Adapted from prism_ui be311026 for Lumen Focus, 2026-12-20. See NOTICE and LICENSE.
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'lens_content.dart';
+import 'liquid_glass.dart';
+
+const double _barHeight = 62;
+const double _barPadding = 4;
+const double _edgeMargin = 21;
+const double _shadowRoom = 8;
+const double _hitSlop = 8;
+const double _maxItemExtent = 86;
+const double _minCell = 54;
+const double _titleRoom = 12;
+const double _crowdedOverlap = 20;
+const double _minFourLens = 94;
+const _fullWidthCount = 5;
+// The widest iPhone: five destinations fill its row, and a wider window
+// centers a bar as wide as that row.
+const double _widestPhone = 440;
+const double _iconSize = 25;
+const double _labelGap = 1;
+const double _labelInset = 2;
+const double _labelSize = 11;
+const double _labelLeading = 14;
+const double _contentLift = 1;
+const double _minLabelSize = 9;
+const double _pressGrowth = 1 / 8;
+const double _maxPressGrowth = 16;
+const double _lensGrowth = 8;
+const double _lensMagnify = 0.16;
+const double _liftSnap = 0.975;
+const double _liftRelease = 0.04;
+const double _hoverMagnet = 0.2;
+const double _hoverParallax = 0.5;
+const double _hoverAlpha = 0.08;
+const double _hoverSwell = 0.4;
+const double _jellySpeed = 3;
+const double _jellyStretch = 0.2;
+const double _jellyBrake = 25;
+const double _jellySquash = 0.15;
+const double _jellyAspect = 1.4;
+// Under a fifth of a dp at each edge of the widest lens, 110 dp lifted.
+const double _jellyRest = 3e-3;
+const double _glowReach = 28;
+const double _glowGrowth = 3;
+const double _glowPeak = 0.06;
+const double _glowWash = 0.7;
+const double _overdrag = 0.35;
+const double _pullLimit = 7 / 32;
+const double _pullStretch = 0.5;
+const _flingProjection = Duration(milliseconds: 100);
+final _trackSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 120),
+);
+final _pressSpring = SpringDescription.withDampingRatio(
+  mass: 1,
+  stiffness: 311,
+  ratio: 0.593,
+);
+final _followSpring = SpringDescription.withDampingRatio(
+  mass: 1,
+  stiffness: 1024,
+  ratio: 0.9,
+);
+final _liftSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 250),
+);
+final _travelSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 400),
+  bounce: 0.15,
+);
+final _jellySpring = SpringDescription.withDampingRatio(
+  mass: 1,
+  stiffness: 100,
+  ratio: 0.4,
+);
+final _settleSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 500),
+  bounce: 0.32,
+);
+final _hoverSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 260),
+  bounce: 0.18,
+);
+final _fadeSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 200),
+);
+final _glowInSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 100),
+);
+final _glowOutSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 500),
+);
+
+double _rubberBand(double overshoot, double limit) {
+  final pull = 1 - 1 / (overshoot.abs() * 0.55 / limit + 1);
+  return limit * pull * overshoot.sign;
+}
+
+double _saturate(double value) => 1 - 2 / (math.exp(2 * value) + 1);
+
+/// Where the destinations rest along the bar: each takes a cell, the cells
+/// tiling the bar between [inset]s, and its lens rests centered on its cell.
+@immutable
+class _DockLayout {
+  _DockLayout({required this.inset, required this.cells, required this.lenses})
+    : centers = _centersOf(inset, cells);
+
+  factory _DockLayout.even(double span, int count, double lens) {
+    if (count <= 1) {
+      return _DockLayout(
+        inset: _barPadding,
+        cells: [if (count == 1) math.max(span - _barPadding * 2, 0)],
+        lenses: [if (count == 1) span],
+      );
+    }
+    final overlap = (lens * count - span) / (count - 1);
+    return _DockLayout(
+      inset: overlap / 2,
+      cells: List.filled(count, math.max(lens - overlap, 0)),
+      lenses: List.filled(count, lens),
+    );
+  }
+
+  /// Cells in proportion to [rooms] when they all fit, or each the same
+  /// amount short of its room when they do not; lenses overlap by [overlap].
+  factory _DockLayout.titled(double span, List<double> rooms, double overlap) {
+    final room = math.max(span - overlap, 0.0);
+    final total = rooms.fold(0.0, (sum, room) => sum + room);
+    final cells = total <= room
+        ? [for (final want in rooms) want * room / total]
+        : _squeeze(rooms, room);
+    return _DockLayout(
+      inset: overlap / 2,
+      cells: cells,
+      lenses: [for (final cell in cells) cell + overlap],
+    );
+  }
+
+  final double inset;
+  final List<double> cells;
+  final List<double> lenses;
+  final List<double> centers;
+
+  /// Takes the same amount off every room to fit [room], as UIKit does,
+  /// though never so much that a cell could not hold its glyph.
+  static List<double> _squeeze(List<double> rooms, double room) {
+    final floor = math.min(room / rooms.length, _iconSize + _labelInset * 2);
+    final wide = rooms.toList()..sort((a, b) => b.compareTo(a));
+    var cut = 0.0;
+    var taken = 0.0;
+    for (var count = 1; count <= wide.length; count++) {
+      taken += wide[count - 1];
+      cut = (taken - (room - (wide.length - count) * floor)) / count;
+      if (count == wide.length || wide[count] - cut <= floor) {
+        break;
+      }
+    }
+    return [for (final want in rooms) math.max(want - cut, floor)];
+  }
+
+  static List<double> _centersOf(double inset, List<double> cells) {
+    final centers = <double>[];
+    var start = inset;
+    for (final cell in cells) {
+      centers.add(start + cell / 2);
+      start += cell;
+    }
+    return centers;
+  }
+
+  int get _last => cells.length - 1;
+
+  double cellStart(int index) => centers[index] - cells[index] / 2;
+
+  /// The span between the centers either side of [position], or of the
+  /// nearest pair past either end.
+  double pitchAt(double position) {
+    if (_last < 1) {
+      return cells.isEmpty ? 1 : cells.first;
+    }
+    final index = position.floor().clamp(0, _last - 1);
+    return centers[index + 1] - centers[index];
+  }
+
+  double centerAt(double position) {
+    if (cells.isEmpty) {
+      return 0;
+    }
+    if (_last < 1) {
+      return centers.first + position * pitchAt(0);
+    }
+    final index = position.floor().clamp(0, _last - 1);
+    return centers[index] + (position - index) * pitchAt(position);
+  }
+
+  double lensAt(double position) {
+    if (cells.isEmpty) {
+      return 0;
+    }
+    final clamped = position.clamp(0.0, _last.toDouble());
+    final index = clamped.floor();
+    if (index >= _last) {
+      return lenses[_last];
+    }
+    return lerpDouble(lenses[index], lenses[index + 1], clamped - index)!;
+  }
+
+  /// The destination whose cell holds [dx], or the nearer end's past either.
+  int indexAt(double dx) {
+    var end = inset;
+    for (var index = 0; index < _last; index++) {
+      end += cells[index];
+      if (dx < end) {
+        return index;
+      }
+    }
+    return math.max(_last, 0);
+  }
+
+  /// Where [dx] lies, in destinations: whole at their centers and in
+  /// proportion between them.
+  double positionOf(double dx) {
+    if (cells.isEmpty) {
+      return 0;
+    }
+    var index = 0;
+    while (index < _last - 1 && dx > centers[index + 1]) {
+      index++;
+    }
+    return index + (dx - centers[index]) / pitchAt(index.toDouble());
+  }
+
+  /// The lens's box when at [position], from the bar's inner start edge.
+  Rect lensRect({
+    required double position,
+    required double stretch,
+    required double height,
+    required double lift,
+  }) {
+    final growth = _lensGrowth * 2 * lift;
+    final width = (lensAt(position) + growth) * (1 + stretch);
+    final lensHeight = (height + growth) * (1 - stretch * _jellyAspect);
+    return Rect.fromLTWH(
+      centerAt(position) - width / 2,
+      (height - lensHeight) / 2,
+      width,
+      lensHeight,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _DockLayout &&
+      other.inset == inset &&
+      listEquals(other.cells, cells) &&
+      listEquals(other.lenses, lenses);
+
+  @override
+  int get hashCode =>
+      Object.hash(inset, Object.hashAll(cells), Object.hashAll(lenses));
+}
+
+typedef _Spread = ({
+  double rest,
+  double reach,
+  double most,
+  double loose,
+  double slack,
+});
+
+/// How UIKit's floating tab bar (iOS 27) sets out five destinations: the lens
+/// overlap while they rest evenly, how far a lens reaches past the widest
+/// title, the most an even overlap may reach before the bar sets them out by
+/// title instead, the overlap they then take, and the span they need past
+/// their rooms to rest evenly at all. Fitted to its frames across 300-480 pt
+/// (.agents/ios-measurements.md, Tab bar layout).
+const _Spread _fiveSpread = (
+  rest: 8.25,
+  reach: 34,
+  most: 20,
+  loose: 22,
+  slack: 78,
+);
+
+/// [_fiveSpread] for four destinations, which rest further apart while every
+/// title is short.
+_Spread _fourSpread({required bool shortTitles}) => (
+  rest: shortTitles ? 40 / 3 : 28 / 3,
+  reach: 40,
+  most: 22,
+  loose: 28,
+  slack: 82,
+);
+
+/// Sets out destinations whose labels are [titles] wide across [span] as
+/// iOS's tab bar does. Each wants a cell [_titleRoom] wider than its title
+/// and at least [_minCell]. Until the span has room to spare, the cells take
+/// the span in proportion to those, with their lenses overlapping by
+/// [_crowdedOverlap]; past it, the lenses rest evenly, as wide as the widest
+/// title needs, unless that would overlap them too far.
+_DockLayout _dockLayout(double span, List<double> titles) {
+  final count = titles.length;
+  if (count <= 3) {
+    return _DockLayout.even(
+      span,
+      count,
+      (span + _barPadding * 2 * (count - 1)) / math.max(count, 1),
+    );
+  }
+  final widest = titles.reduce(math.max);
+  final rooms = [
+    for (final title in titles) math.max(_minCell, title + _titleRoom),
+  ];
+  final shortTitles = widest + _titleRoom <= _minCell;
+  final spread = count == 4
+      ? _fourSpread(shortTitles: shortTitles)
+      : _fiveSpread;
+  final wanted = rooms.reduce((sum, room) => sum + room);
+  if (span < wanted + spread.slack) {
+    return _DockLayout.titled(span, rooms, _crowdedOverlap);
+  }
+  final lens = math.max(
+    (span + spread.rest * (count - 1)) / count,
+    widest + spread.reach,
+  );
+  if ((lens * count - span) / (count - 1) > spread.most) {
+    return _DockLayout.titled(span, rooms, spread.loose);
+  }
+  return _DockLayout.even(
+    span,
+    count,
+    count == 4 && shortTitles ? math.max(lens, _minFourLens) : lens,
+  );
+}
+
+/// A value that springs toward a target the finger may move every frame.
+///
+/// [AnimationController.animateWith] restarts its ticker, whose first frame
+/// reads no elapsed time, so retargeting it on every pointer move holds the
+/// value still for as long as the finger keeps moving.
+class _Spring extends ChangeNotifier implements ValueListenable<double> {
+  _Spring(this._owner, this._value, {this.rest = 1e-3}) {
+    _ticker = _owner.createTicker(_tick);
+  }
+
+  final _FloatingNavigationBarState _owner;
+  final double rest;
+
+  late final Ticker _ticker;
+  double _value;
+  double _target = 0;
+  SpringSimulation? _simulation;
+  SpringDescription? _spring;
+  double _now = 0;
+  double _start = 0;
+
+  @override
+  double get value => _value;
+
+  double get target => _simulation == null ? _value : _target;
+
+  double get velocity => _simulation?.dx(_now - _start) ?? 0;
+
+  double get acceleration {
+    final spring = _spring;
+    if (_simulation == null || spring == null) {
+      return 0;
+    }
+    return (spring.stiffness * (_target - _value) - spring.damping * velocity) /
+        spring.mass;
+  }
+
+  void springTo(double target, SpringDescription spring) {
+    if (_owner.reduceMotion) {
+      jumpTo(target);
+      return;
+    }
+    _simulation = SpringSimulation(
+      spring,
+      _value,
+      target,
+      velocity,
+      tolerance: Tolerance(
+        distance: rest,
+        velocity: rest * math.sqrt(spring.stiffness / spring.mass),
+      ),
+    );
+    _spring = spring;
+    _target = target;
+    if (_ticker.isActive) {
+      _start = _now;
+      return;
+    }
+    _now = _start = 0;
+    _ticker.start();
+  }
+
+  void jumpTo(double value) {
+    _simulation = null;
+    _ticker.stop();
+    _value = value;
+    notifyListeners();
+  }
+
+  void _tick(Duration elapsed) {
+    _now = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    final simulation = _simulation!;
+    final time = _now - _start;
+    if (simulation.isDone(time)) {
+      _value = _target;
+      _simulation = null;
+      _ticker.stop();
+    } else {
+      _value = simulation.x(time);
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+}
+
+// A soft, wide drop in the manner of iOS rather than a Material elevation.
+List<BoxShadow> dockShadows(ColorScheme colorScheme) {
+  final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
+  return [
+    BoxShadow(
+      color: colorScheme.shadow.withValues(alpha: 0.08 * strength),
+      blurRadius: 24,
+      offset: const Offset(0, 8),
+    ),
+    BoxShadow(
+      color: colorScheme.shadow.withValues(alpha: 0.04 * strength),
+      blurRadius: 3,
+      offset: const Offset(0, 1),
+    ),
+  ];
+}
+
+/// What the dock's parts stand on: a floating surface, or glass.
+class _DockSurface extends StatelessWidget {
+  const _DockSurface({
+    required this.glass,
+    required this.style,
+    required this.glow,
+    required this.child,
+  });
+
+  final bool glass;
+  final LiquidGlassStyle style;
+  final ValueListenable<LiquidGlassGlow> glow;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    if (glass) {
+      return ValueListenableBuilder(
+        valueListenable: glow,
+        builder: (_, glow, child) =>
+            LiquidGlass(style: style, glow: glow, child: child),
+        child: child,
+      );
+    }
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: lensShape,
+        shadows: dockShadows(colorScheme),
+      ),
+      child: child,
+    );
+  }
+}
+
+({double width, double height}) _measureLabel(
+  BuildContext context,
+  String label,
+  TextStyle? style,
+) {
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: style),
+    textScaler: MediaQuery.textScalerOf(context),
+    textDirection: Directionality.of(context),
+    maxLines: 1,
+  )..layout();
+  final size = (width: painter.width, height: painter.height);
+  painter.dispose();
+  return size;
+}
+
+class NavigationDockDestination {
+  const NavigationDockDestination({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+}
+
+class NavigationDock extends StatelessWidget {
+  const NavigationDock({
+    super.key,
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final List<NavigationDockDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  static double heightOf(BuildContext context) {
+    return _barHeight +
+        MediaQuery.textScalerOf(context).scale(_labelSize) -
+        _labelSize;
+  }
+
+  /// Where each lens rests on a bar [barWidth] wide whose labels are
+  /// [labelWidths] wide, from the bar's start edge.
+  @visibleForTesting
+  static List<({double start, double width})> restingLensesOf(
+    double barWidth,
+    List<double> labelWidths,
+  ) {
+    final layout = _dockLayout(barWidth - _barPadding * 2, labelWidths);
+    return [
+      for (final (index, center) in layout.centers.indexed)
+        (
+          start: _barPadding + center - layout.lenses[index] / 2,
+          width: layout.lenses[index],
+        ),
+    ];
+  }
+
+  static double _bottomMarginOf(BuildContext context) =>
+      math.max(_edgeMargin, MediaQuery.paddingOf(context).bottom);
+
+  /// The room content scrolling under the dock leaves at its foot.
+  static double insetOf(BuildContext context) =>
+      heightOf(context) + _bottomMarginOf(context);
+
+  @override
+  Widget build(BuildContext context) {
+    final height = heightOf(context);
+    final dock = Padding(
+      padding: EdgeInsets.fromLTRB(
+        _edgeMargin,
+        _shadowRoom,
+        _edgeMargin,
+        _bottomMarginOf(context),
+      ),
+      child: _HitSlop(
+        child: SizedBox(
+          height: height,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: _HitSlop(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: destinations.length >= _fullWidthCount
+                          ? _widestPhone - _edgeMargin * 2
+                          : destinations.length * _maxItemExtent +
+                                _barPadding * 4,
+                    ),
+                    child: FloatingNavigationBar(
+                      key: ValueKey(MediaQuery.disableAnimationsOf(context)),
+                      destinations: destinations,
+                      selectedIndex: selectedIndex,
+                      onSelected: onSelected,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    // The bar rebuilds every frame its lens or a press moves; a scope of its
+    // own keeps that to the dock (.agents/architecture.md, Rebuild Scopes).
+    return SizedBox(
+      width: double.infinity,
+      height: _shadowRoom + height + _bottomMarginOf(context),
+      child: RepaintBoundary(child: LayoutBuilder(builder: (_, _) => dock)),
+    );
+  }
+}
+
+/// Lets a touch that misses the dock by at most [_hitSlop] still reach it.
+class _HitSlop extends SingleChildRenderObjectWidget {
+  const _HitSlop({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderHitSlop();
+}
+
+class _RenderHitSlop extends RenderProxyBox {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (size.contains(position)) {
+      return super.hitTest(result, position: position);
+    }
+    if (size.isEmpty ||
+        !(Offset.zero & size).inflate(_hitSlop).contains(position)) {
+      return false;
+    }
+    if (!hitTestChildren(result, position: _onSpine(position))) {
+      return false;
+    }
+    result.add(BoxHitTestEntry(this, position));
+    return true;
+  }
+
+  // A pill's rounded ends clip hit tests; its straight core never does.
+  Offset _onSpine(Offset position) {
+    final radius = size.shortestSide / 2;
+    return Offset(
+      position.dx.clamp(radius, size.width - radius),
+      size.height / 2,
+    );
+  }
+}
+
+class _PressTransform extends SingleChildRenderObjectWidget {
+  const _PressTransform({required this.lift, required this.pull, super.child});
+
+  final double lift;
+  final Offset pull;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPressTransform(lift, pull);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPressTransform renderObject,
+  ) {
+    renderObject
+      ..lift = lift
+      ..pull = pull;
+  }
+}
+
+class _RenderPressTransform extends RenderProxyBox {
+  _RenderPressTransform(this._lift, this._pull);
+
+  double _lift;
+  Offset _pull;
+
+  set lift(double value) {
+    if (_lift == value) return;
+    _lift = value;
+    markNeedsPaint();
+  }
+
+  set pull(Offset value) {
+    if (_pull == value) return;
+    _pull = value;
+    markNeedsPaint();
+  }
+
+  Matrix4 get _transform {
+    final panel = Offset.zero & size;
+    final swell =
+        1 +
+        _lift * math.min(_pressGrowth * 2, _maxPressGrowth / panel.longestSide);
+    final scaleX = swell * (1 + _pull.dx.abs() / panel.width * _pullStretch);
+    final scaleY = swell * (1 + _pull.dy.abs() / panel.height * _pullStretch);
+    final center = panel.center;
+    return Matrix4.diagonal3Values(scaleX, scaleY, 1)..setTranslationRaw(
+      center.dx * (1 - scaleX) + _pull.dx,
+      center.dy * (1 - scaleY) + _pull.dy,
+      0,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null || size.isEmpty || (_lift == 0 && _pull == .zero)) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      _transform,
+      super.paint,
+      oldLayer: layer is TransformLayer ? layer as TransformLayer? : null,
+    );
+  }
+
+  // Keeps a pointer the swell has grown over, so a trembling one cannot flicker.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final bounds = Offset.zero & size;
+    if (bounds.contains(position) || (_lift == 0 && _pull == .zero)) {
+      return super.hitTest(result, position: position);
+    }
+    if (!MatrixUtils.transformRect(_transform, bounds).contains(position)) {
+      return false;
+    }
+    return super.hitTest(
+      result,
+      position: Offset(
+        clampDouble(position.dx, 0, size.width - precisionErrorTolerance),
+        clampDouble(position.dy, 0, size.height - precisionErrorTolerance),
+      ),
+    );
+  }
+}
+
+/// A floating pill of destinations whose selection is a lens that springs
+/// between them. Pressing lifts the lens and dragging carries it across the
+/// bar. Releasing commits the selection.
+class FloatingNavigationBar extends StatefulWidget {
+  const FloatingNavigationBar({
+    super.key,
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final List<NavigationDockDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  State<FloatingNavigationBar> createState() => _FloatingNavigationBarState();
+}
+
+class _FloatingNavigationBarState extends State<FloatingNavigationBar>
+    with TickerProviderStateMixin {
+  late final _Spring _lens = _Spring(this, _selectedIndex.toDouble());
+  late final _Spring _lift = _Spring(this, 0);
+  late final _Spring _hover = _Spring(this, 0);
+  late final _Spring _hoverShow = _Spring(this, 0);
+  late final _Spring _swell = _Spring(this, 0);
+  late final _Spring _stretch = _Spring(this, 0);
+  late final _Spring _jelly = _Spring(this, 0, rest: _jellyRest);
+  late final _Spring _glow = _Spring(this, 0);
+  late final _Spring _glowSpread = _Spring(this, 0);
+  final ValueNotifier<LiquidGlassGlow> _touchGlow = ValueNotifier(
+    LiquidGlassGlow.none,
+  );
+  Offset _glowAt = Offset.zero;
+  late final Listenable _barMotion = Listenable.merge([_swell, _stretch]);
+  late final Listenable _motion = Listenable.merge([_lens, _lift, _jelly]);
+  late final Listenable _hoverMotion = Listenable.merge([_hover, _hoverShow]);
+  final List<_Spring> _parallax = [];
+  bool reduceMotion = false;
+  bool _lifted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    reduceMotion = MediaQuery.disableAnimationsOf(context);
+  }
+
+  int? _pointer;
+  int? _pressedIndex;
+  double _pressX = 0;
+  bool _dragging = false;
+  bool _dropping = false;
+  VelocityTracker? _tracker;
+  Offset? _cursor;
+  final ValueNotifier<double?> _hoverAt = ValueNotifier(null);
+
+  int get _lastIndex => math.max(0, widget.destinations.length - 1);
+
+  int get _selectedIndex => widget.selectedIndex.clamp(0, _lastIndex);
+
+  _DockLayout _layout = _DockLayout.even(0, 0, 0);
+  ({
+    List<String> labels,
+    TextStyle style,
+    TextScaler scaler,
+    TextDirection direction,
+    Locale? locale,
+  })?
+  _measuredFor;
+  List<({double width, double height})> _labelSizes = const [];
+
+  // Text layout is the dear part of setting out the bar, so it runs only when
+  // a label or what shapes it changes, not on every rebuild.
+  List<({double width, double height})> _measureLabels(TextStyle style) {
+    final key = (
+      labels: [
+        for (final destination in widget.destinations) destination.label,
+      ],
+      style: style,
+      scaler: MediaQuery.textScalerOf(context),
+      direction: Directionality.of(context),
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    final last = _measuredFor;
+    if (last == null ||
+        !listEquals(last.labels, key.labels) ||
+        last.style != key.style ||
+        last.scaler != key.scaler ||
+        last.direction != key.direction ||
+        last.locale != key.locale) {
+      _measuredFor = key;
+      _labelSizes = [
+        for (final label in key.labels) _measureLabel(context, label, style),
+      ];
+    }
+    return _labelSizes;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lens
+      ..addListener(_wobble)
+      ..addListener(_dropLift);
+    _lift
+      ..addListener(_dropLift)
+      ..addListener(_noteLift);
+    _glow.addListener(_shine);
+    _glowSpread.addListener(_shine);
+    _hoverAt.addListener(_leanContent);
+    PaintingBinding.instance.systemFonts.addListener(_remeasureLabels);
+    _syncParallax();
+  }
+
+  void _remeasureLabels() => setState(() => _measuredFor = null);
+
+  @override
+  void didUpdateWidget(covariant FloatingNavigationBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_pressedIndex case final index?) {
+      final before = oldWidget.destinations[index];
+      final after = widget.destinations.elementAtOrNull(index);
+      if (before.icon != after?.icon || before.label != after?.label) {
+        _endPress();
+      }
+    }
+    _syncParallax();
+    _leanContent();
+    final rest = _lensRest;
+    if (_pressedIndex == null && _lens.target != rest) {
+      _lens.springTo(rest, _travelSpring);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final parallax in _parallax) {
+      parallax.dispose();
+    }
+    _lens.dispose();
+    _lift.dispose();
+    _hover.dispose();
+    _hoverShow.dispose();
+    _swell.dispose();
+    _stretch.dispose();
+    _jelly.dispose();
+    _glow.dispose();
+    _glowSpread.dispose();
+    _touchGlow.dispose();
+    _hoverAt.dispose();
+    PaintingBinding.instance.systemFonts.removeListener(_remeasureLabels);
+    super.dispose();
+  }
+
+  void _wobble() {
+    final velocity = _lens.velocity;
+    final braking = math.max(0.0, -_lens.acceleration * velocity.sign);
+    final target =
+        _jellyStretch * _saturate(velocity.abs() / _jellySpeed) -
+        _jellySquash * _saturate(braking / _jellyBrake);
+    if (target != _jelly.target) {
+      _jelly.springTo(target, _jellySpring);
+    }
+  }
+
+  // UIKit lights the bar from the finger, washing over the rest of it, and
+  // spreads the light out as it fades on release.
+  void _shine() {
+    final glow = _glow.value;
+    _touchGlow.value = LiquidGlassGlow(
+      center: _glowAt,
+      reach: _glowReach * (1 + _glowGrowth * _glowSpread.value),
+      strength: _glowPeak * glow * glow,
+      wash: _glowWash,
+    );
+  }
+
+  void _syncParallax() {
+    final count = widget.destinations.length;
+    while (_parallax.length > count) {
+      _parallax.removeLast().dispose();
+    }
+    while (_parallax.length < count) {
+      _parallax.add(_Spring(this, 0));
+    }
+  }
+
+  void _leanContent() {
+    final hoverAt = _hoverAt.value;
+    for (final (index, parallax) in _parallax.indexed) {
+      final offset = hoverAt == null ? 0.0 : hoverAt - index;
+      final target = offset.abs() > 0.5
+          ? 0.0
+          : offset * _hoverMagnet * _hoverParallax;
+      if (target != parallax.target) {
+        parallax.springTo(target, _hoverSpring);
+      }
+    }
+  }
+
+  void _noteLift() {
+    final lifted = _lift.value > 0;
+    if (lifted != _lifted) {
+      setState(() => _lifted = lifted);
+    }
+  }
+
+  // UIKit keeps the lens lifted until it has risen all the way and arrived.
+  void _dropLift() {
+    if (!_dropping || _pointer != null || _lift.value < _liftSnap) {
+      return;
+    }
+    if ((_lens.target - _lens.value).abs() > _liftRelease) {
+      return;
+    }
+    _dropping = false;
+    _lift.springTo(0, _liftSpring);
+  }
+
+  double _positionAt(Offset localPosition) {
+    final width = context.size!.width;
+    final dx = Directionality.of(context) == TextDirection.ltr
+        ? localPosition.dx
+        : width - localPosition.dx;
+    final position = _layout.positionOf(dx - _barPadding);
+    if (position < 0) {
+      return _rubberBand(position, _overdrag);
+    }
+    if (position > _lastIndex) {
+      return _lastIndex + _rubberBand(position - _lastIndex, _overdrag);
+    }
+    return position;
+  }
+
+  int _indexAt(double position) =>
+      _layout.indexAt(_layout.centerAt(position)).clamp(0, _lastIndex);
+
+  double _leanAt(double position) {
+    final index = _indexAt(position);
+    return index + (position - index) * _hoverMagnet;
+  }
+
+  double get _lensRest {
+    final hoverAt = _hoverAt.value;
+    if (hoverAt == null || _indexAt(hoverAt) != _selectedIndex) {
+      return _selectedIndex.toDouble();
+    }
+    return _leanAt(hoverAt);
+  }
+
+  // A lens headed to a just-tapped destination is left for didUpdateWidget.
+  void _leanLens() {
+    if (_pressedIndex != null || _indexAt(_lens.target) != _selectedIndex) {
+      return;
+    }
+    final rest = _lensRest;
+    if (_lens.target != rest) {
+      _lens.springTo(rest, _hoverSpring);
+    }
+  }
+
+  void _showHover() {
+    final cursor = _cursor;
+    if (cursor == null || _pointer != null || widget.destinations.isEmpty) {
+      return;
+    }
+    final position = _positionAt(cursor);
+    final target = _leanAt(position);
+    _hoverAt.value = position;
+    if (_hoverShow.target == 0 && _hoverShow.value == 0) {
+      _hover.jumpTo(target);
+    } else {
+      _hover.springTo(target, _hoverSpring);
+    }
+    _hoverShow.springTo(1, _fadeSpring);
+    _leanLens();
+  }
+
+  void _settleSwell(SpringDescription spring) {
+    final target = _cursor == null ? 0.0 : _hoverSwell;
+    if (_pointer == null && _swell.target != target) {
+      _swell.springTo(target, spring);
+    }
+  }
+
+  void _handleHover(PointerHoverEvent event) {
+    // The engine synthesizes a hover before a touch lands, and the touch
+    // pointer lingers until removed, so a tap would leave the highlight on.
+    if (reduceMotion || event.kind == PointerDeviceKind.touch) {
+      return;
+    }
+    _cursor = event.localPosition;
+    _showHover();
+    _settleSwell(_settleSpring);
+  }
+
+  void _handleExit(PointerExitEvent event) {
+    _cursor = null;
+    _hoverShow.springTo(0, _fadeSpring);
+    _hoverAt.value = null;
+    _leanLens();
+    _settleSwell(_settleSpring);
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_pointer != null || event.buttons & kPrimaryButton == 0) {
+      return;
+    }
+    _pointer = event.pointer;
+    _tracker = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.localPosition);
+    _hoverShow.springTo(0, _fadeSpring);
+    _hoverAt.value = null;
+    if (!reduceMotion) _swell.springTo(1, _pressSpring);
+    _glowAt = event.localPosition;
+    _glowSpread.jumpTo(0);
+    _glow.springTo(1, _glowInSpring);
+    _press(event.localPosition);
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (mounted && event.pointer == _pointer) {
+      _tracker?.addPosition(event.timeStamp, event.localPosition);
+      _glowAt = event.localPosition;
+      _shine();
+      _slide(event.localPosition);
+    }
+  }
+
+  void _handlePointerEnd(PointerEvent event) {
+    if (!mounted || event.pointer != _pointer) {
+      return;
+    }
+    _endPress(event);
+  }
+
+  void _endPress([PointerEvent? event]) {
+    _pointer = null;
+    final tracker = _tracker;
+    _tracker = null;
+    if (event is PointerUpEvent && tracker != null) {
+      _fling(tracker.getVelocity().pixelsPerSecond.dx);
+    }
+    _release(commit: event is PointerUpEvent);
+    _glow.springTo(0, _glowOutSpring);
+    _glowSpread.springTo(1, _glowOutSpring);
+    _stretch.springTo(0, _pressSpring);
+    if (_cursor != null && event != null) {
+      _cursor = event.localPosition;
+      _showHover();
+    }
+    _settleSwell(_pressSpring);
+  }
+
+  void _press(Offset localPosition) {
+    if (widget.destinations.isEmpty) {
+      return;
+    }
+    final index = _indexAt(_positionAt(localPosition));
+    _pressedIndex = index;
+    _pressX = localPosition.dx;
+    _dragging = false;
+    _dropping = false;
+    if (!reduceMotion) _lift.springTo(1, _liftSpring);
+    _lens.springTo(index.toDouble(), _travelSpring);
+  }
+
+  void _slide(Offset localPosition) {
+    if (_pressedIndex == null) {
+      return;
+    }
+    if (!_dragging) {
+      if ((localPosition.dx - _pressX).abs() < kTouchSlop) {
+        return;
+      }
+      _dragging = true;
+    }
+    final size = context.size!;
+    final overshoot =
+        localPosition.dx - localPosition.dx.clamp(0.0, size.width);
+    _stretch.springTo(
+      _rubberBand(overshoot, size.shortestSide * _pullLimit),
+      _trackSpring,
+    );
+    final position = _positionAt(localPosition);
+    _lens.springTo(position, _followSpring);
+    _pressedIndex = _indexAt(position);
+  }
+
+  /// Carries a drag let go mid-flick on to the next destination, at most one
+  /// past the one under the finger.
+  void _fling(double velocityX) {
+    final pressed = _pressedIndex;
+    if (!_dragging || pressed == null) {
+      return;
+    }
+    final extent = _layout.pitchAt(_lens.target);
+    final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+    final lead =
+        velocityX /
+        extent *
+        direction *
+        _flingProjection.inMicroseconds /
+        Duration.microsecondsPerSecond;
+    final index = (_lens.target + lead)
+        .round()
+        .clamp(pressed - 1, pressed + 1)
+        .clamp(0, _lastIndex);
+    _pressedIndex = index;
+  }
+
+  void _release({required bool commit}) {
+    final index = _pressedIndex;
+    if (index == null) {
+      return;
+    }
+    _pressedIndex = null;
+    _dragging = false;
+    _dropping = !reduceMotion;
+    _lens.springTo((commit ? index : _selectedIndex).toDouble(), _travelSpring);
+    _dropLift();
+    if (commit && index != widget.selectedIndex) {
+      widget.onSelected(index);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final labelStyle = Theme.of(context).textTheme.labelSmall!.copyWith(
+      fontSize: _labelSize,
+      height: _labelLeading / _labelSize,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0,
+    );
+    final labels = _measureLabels(labelStyle);
+    final lineHeight = labels.fold(
+      0.0,
+      (height, label) => math.max(height, label.height),
+    );
+    final glass = LiquidGlassScope.of(context);
+    final bar = _DockSurface(
+      glass: glass,
+      style: LiquidGlassStyle.pill(colorScheme)
+          .scale(LiquidGlassScope.strengthOf(context)),
+      glow: _touchGlow,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: glass ? Colors.transparent : colorScheme.surface,
+          shape: lensShape,
+        ),
+        // Raw pointers rather than recognizers: a drag has nothing to win the
+        // arena from, and a tap waiting on one lifts the lens late.
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: _handlePointerDown,
+          onPointerMove: _handlePointerMove,
+          onPointerUp: _handlePointerEnd,
+          onPointerCancel: _handlePointerEnd,
+          child: MouseRegion(
+            onHover: _handleHover,
+            onExit: _handleExit,
+            child: Padding(
+              padding: const EdgeInsets.all(_barPadding),
+              // Above the LayoutBuilder: rebuilding anything under one relays
+              // it out, and that repaint would otherwise reach the whole dock.
+              child: RepaintBoundary(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final layout = _layout = _dockLayout(constraints.maxWidth, [
+                      for (final label in labels) label.width,
+                    ]);
+                    double roomOf(int index) =>
+                        layout.cells[index] - _labelInset * 2;
+                    var labelScale = 1.0;
+                    for (final (index, label) in labels.indexed) {
+                      if (label.width > roomOf(index)) {
+                        labelScale = math.min(
+                          labelScale,
+                          roomOf(index) / label.width,
+                        );
+                      }
+                    }
+                    labelScale = math.max(
+                      labelScale,
+                      _minLabelSize / _labelSize,
+                    );
+                    Rect lensRect() => layout.lensRect(
+                      position: _lens.value,
+                      stretch: _jelly.value,
+                      height: constraints.maxHeight,
+                      lift: _lift.value,
+                    );
+                    Widget items(_LensPart part) => Padding(
+                      padding: EdgeInsets.symmetric(horizontal: layout.inset),
+                      child: Row(
+                        children: [
+                          for (final (index, destination)
+                              in widget.destinations.indexed)
+                            SizedBox(
+                              width: layout.cells[index],
+                              child: _FloatingBarItem(
+                                destination: destination,
+                                selected: index == _selectedIndex,
+                                index: index,
+                                part: part,
+                                lens: _lens,
+                                slots: layout,
+                                jelly: _jelly,
+                                parallax: _parallax[index],
+                                lift: _lift,
+                                labelStyle: labelStyle.copyWith(
+                                  fontSize: _labelSize * labelScale,
+                                ),
+                                labelHeight: lineHeight,
+                                labelOverflows:
+                                    labels[index].width * labelScale >
+                                    roomOf(index),
+                                onActivate: () => widget.onSelected(index),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                    final lensed =
+                        glass && _lifted && widget.destinations.isNotEmpty;
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        if (widget.destinations.isNotEmpty)
+                          AnimatedBuilder(
+                            animation: _motion,
+                            builder: (_, _) => _Lens(
+                              rect: lensRect(),
+                              lift: _lift.value,
+                              glass: glass,
+                            ),
+                          ),
+                        if (widget.destinations.isNotEmpty)
+                          AnimatedBuilder(
+                            animation: _hoverMotion,
+                            builder: (_, _) => _HoverHighlight(
+                              start:
+                                  layout.centerAt(_hover.value) -
+                                  layout.lensAt(_hover.value) / 2,
+                              width: layout.lensAt(_hover.value),
+                              opacity: _hoverShow.value,
+                            ),
+                          ),
+                        if (glass && widget.destinations.isNotEmpty)
+                          AnimatedBuilder(
+                            animation: _motion,
+                            builder: (_, _) =>
+                                _GlassLens(rect: lensRect(), lift: _lift.value),
+                          ),
+                        items(lensed ? _LensPart.outside : _LensPart.both),
+                        if (lensed)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: ExcludeSemantics(
+                                child: AnimatedBuilder(
+                                  animation: _motion,
+                                  builder: (context, child) => LensContent(
+                                    rect: lensRect(),
+                                    textDirection: Directionality.of(context),
+                                    lift: _lift.value,
+                                    style: LiquidGlassStyle.lensContent(
+                                      Theme.of(context).colorScheme,
+                                    ),
+                                    ground: colorScheme.surface,
+                                    child: child!,
+                                  ),
+                                  child: items(_LensPart.inside),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return AnimatedBuilder(
+      animation: _barMotion,
+      builder: (_, child) => _PressTransform(
+        lift: _swell.value,
+        pull: Offset(_stretch.value, 0),
+        child: child,
+      ),
+      child: bar,
+    );
+  }
+}
+
+/// The pointer's highlight, drawn to the destination under it and leaning a
+/// little toward the cursor, as iPadOS highlights a tab bar item; the item
+/// under it follows the cursor half as far.
+class _HoverHighlight extends StatelessWidget {
+  const _HoverHighlight({
+    required this.start,
+    required this.width,
+    required this.opacity,
+  });
+
+  final double start;
+  final double width;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final alpha = _hoverAlpha * opacity.clamp(0.0, 1.0);
+    if (alpha == 0) {
+      return const SizedBox.shrink();
+    }
+    return Positioned.directional(
+      textDirection: Directionality.of(context),
+      start: start,
+      top: 0,
+      bottom: 0,
+      width: width,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: Theme.of(context).colorScheme.onSurface
+              .withValues(alpha: alpha),
+          shape: lensShape,
+        ),
+      ),
+    );
+  }
+}
+
+class _Lens extends StatelessWidget {
+  const _Lens({required this.rect, required this.lift, required this.glass});
+
+  final Rect rect;
+  final double lift;
+
+  /// The tinted selection clears as it lifts into the [_GlassLens].
+  final bool glass;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final lifted = lift.clamp(0.0, 1.0);
+    final platter = colorScheme.primaryContainer.withValues(alpha: .87);
+    return PositionedDirectional(
+      start: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: glass
+              ? platter.withValues(alpha: platter.a * (1 - lifted))
+              : Color.alphaBlend(
+                  colorScheme.onSurface.withValues(alpha: 0.08 * lifted),
+                  colorScheme.primaryContainer,
+                ),
+          shape: lensShape,
+        ),
+      ),
+    );
+  }
+}
+
+/// The clear lens a lifted selection becomes on glass. The destinations stand
+/// on it, as iOS draws them over its lens, so it bends only the bar.
+class _GlassLens extends StatelessWidget {
+  const _GlassLens({required this.rect, required this.lift});
+
+  final Rect rect;
+  final double lift;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
+    return Positioned.directional(
+      textDirection: Directionality.of(context),
+      start: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      child: IgnorePointer(
+        child: LensGlass(
+          lift: lift,
+          shadow: BoxShadow(
+            color: colorScheme.shadow.withValues(alpha: 0.055 * strength),
+            blurRadius: 5,
+            offset: const Offset(0, 8),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _LensPart { both, outside, inside }
+
+class _FloatingBarItem extends StatefulWidget {
+  const _FloatingBarItem({
+    required this.destination,
+    required this.selected,
+    required this.index,
+    required this.part,
+    required this.lens,
+    required this.slots,
+    required this.jelly,
+    required this.parallax,
+    required this.lift,
+    required this.labelStyle,
+    required this.labelHeight,
+    required this.labelOverflows,
+    required this.onActivate,
+  });
+
+  final NavigationDockDestination destination;
+  final bool selected;
+  final int index;
+
+  /// Only [_LensPart.inside] is drawn bare: it stands over the lens, while
+  /// the destination it copies takes the presses and the focus.
+  final _LensPart part;
+  final _Spring lens;
+  final _DockLayout slots;
+  final ValueListenable<double> jelly;
+  final ValueListenable<double> parallax;
+  final ValueListenable<double> lift;
+  final TextStyle? labelStyle;
+  final double labelHeight;
+  final bool labelOverflows;
+  final VoidCallback onActivate;
+
+  @override
+  State<_FloatingBarItem> createState() => _FloatingBarItemState();
+}
+
+class _FloatingBarItemState extends State<_FloatingBarItem> {
+  late final Map<Type, Action<Intent>> _actions = {
+    ActivateIntent: CallbackAction<ActivateIntent>(
+      onInvoke: (_) {
+        widget.onActivate();
+        return null;
+      },
+    ),
+  };
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final color = colorScheme.onSurfaceVariant;
+    final content = _LensTint(
+      part: widget.part,
+      lens: widget.lens,
+      slots: widget.slots,
+      jelly: widget.jelly,
+      lift: widget.lift,
+      parallax: widget.parallax,
+      index: widget.index,
+      color: LensContent.lit(context, colorScheme.onPrimaryContainer),
+      textDirection: Directionality.of(context),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          _labelInset,
+          0,
+          _labelInset,
+          _contentLift,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(widget.destination.icon, size: _iconSize, color: color),
+            const SizedBox(height: _labelGap),
+            SizedBox(
+              height: widget.labelHeight,
+              child: Center(
+                child: Text(
+                  widget.destination.label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: widget.labelStyle?.copyWith(color: color),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (widget.part == _LensPart.inside) {
+      return content;
+    }
+    return FocusableActionDetector(
+      actions: _actions,
+      mouseCursor: SystemMouseCursors.click,
+      onShowFocusHighlight: (value) => setState(() => _focused = value),
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: widget.selected,
+        label: widget.destination.label,
+        excludeSemantics: true,
+        onTap: widget.onActivate,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: _focused
+                ? colorScheme.onSurface.withValues(alpha: 0.1)
+                : Colors.transparent,
+            shape: lensShape.copyWith(
+              side: _focused
+                  ? BorderSide(color: colorScheme.primary, width: 2)
+                  : BorderSide.none,
+            ),
+          ),
+          child: widget.labelOverflows
+              ? Tooltip(
+                  message: widget.destination.label,
+                  enableFeedback: false,
+                  child: content,
+                )
+              : content,
+        ),
+      ),
+    );
+  }
+}
+
+/// Paints what lies under the lens in [color], magnified as the lens lifts,
+/// and the rest as it is, cut to the lens's own shape so a destination it
+/// passes over turns part by part. The content leans after the [parallax], in
+/// destinations, while layout and hit testing see it at rest.
+class _LensTint extends SingleChildRenderObjectWidget {
+  const _LensTint({
+    required this.part,
+    required this.lens,
+    required this.slots,
+    required this.jelly,
+    required this.lift,
+    required this.parallax,
+    required this.index,
+    required this.color,
+    required this.textDirection,
+    super.child,
+  });
+
+  final _LensPart part;
+  final _Spring lens;
+  final _DockLayout slots;
+  final ValueListenable<double> jelly;
+  final ValueListenable<double> lift;
+  final ValueListenable<double> parallax;
+  final int index;
+  final Color color;
+  final TextDirection textDirection;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderLensTint(
+      part: part,
+      lens: lens,
+      slots: slots,
+      jelly: jelly,
+      lift: lift,
+      parallax: parallax,
+      index: index,
+      color: color,
+      textDirection: textDirection,
+    );
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLensTint renderObject) {
+    renderObject
+      ..part = part
+      ..lens = lens
+      ..slots = slots
+      ..jelly = jelly
+      ..lift = lift
+      ..parallax = parallax
+      ..index = index
+      ..color = color
+      ..textDirection = textDirection;
+  }
+}
+
+class _RenderLensTint extends RenderProxyBox {
+  _RenderLensTint({
+    required this._part,
+    required this._lens,
+    required this._slots,
+    required this._jelly,
+    required this._lift,
+    required this._parallax,
+    required this._index,
+    required this._color,
+    required this._textDirection,
+  });
+
+  final _outside = LayerHandle<ClipPathLayer>();
+  final _inside = LayerHandle<ClipPathLayer>();
+  final _tint = LayerHandle<ColorFilterLayer>();
+  final _outsideMotion = LayerHandle<TransformLayer>();
+  final _insideMotion = LayerHandle<TransformLayer>();
+
+  _LensPart _part;
+  set part(_LensPart value) {
+    if (value == _part) {
+      return;
+    }
+    _part = value;
+    markNeedsPaint();
+  }
+
+  _Spring _lens;
+  set lens(_Spring value) {
+    if (value == _lens) {
+      return;
+    }
+    if (attached) {
+      _lens.removeListener(markNeedsPaint);
+      value.addListener(markNeedsPaint);
+    }
+    _lens = value;
+    markNeedsPaint();
+  }
+
+  _DockLayout _slots;
+  set slots(_DockLayout value) {
+    if (value == _slots) {
+      return;
+    }
+    _slots = value;
+    markNeedsPaint();
+  }
+
+  ValueListenable<double> _jelly;
+  set jelly(ValueListenable<double> value) {
+    if (value == _jelly) {
+      return;
+    }
+    if (attached) {
+      _jelly.removeListener(markNeedsPaint);
+      value.addListener(markNeedsPaint);
+    }
+    _jelly = value;
+    markNeedsPaint();
+  }
+
+  ValueListenable<double> _lift;
+  set lift(ValueListenable<double> value) {
+    if (value == _lift) {
+      return;
+    }
+    if (attached) {
+      _lift.removeListener(markNeedsPaint);
+      value.addListener(markNeedsPaint);
+    }
+    _lift = value;
+    markNeedsPaint();
+  }
+
+  ValueListenable<double> _parallax;
+  set parallax(ValueListenable<double> value) {
+    if (value == _parallax) {
+      return;
+    }
+    if (attached) {
+      _parallax.removeListener(markNeedsPaint);
+      value.addListener(markNeedsPaint);
+    }
+    _parallax = value;
+    markNeedsPaint();
+  }
+
+  int _index;
+  set index(int value) {
+    if (value == _index) {
+      return;
+    }
+    _index = value;
+    markNeedsPaint();
+  }
+
+  Color _color;
+  set color(Color value) {
+    if (value == _color) {
+      return;
+    }
+    _color = value;
+    markNeedsPaint();
+  }
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) {
+      return;
+    }
+    _textDirection = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _lens.addListener(markNeedsPaint);
+    _jelly.addListener(markNeedsPaint);
+    _lift.addListener(markNeedsPaint);
+    _parallax.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _lens.removeListener(markNeedsPaint);
+    _jelly.removeListener(markNeedsPaint);
+    _lift.removeListener(markNeedsPaint);
+    _parallax.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _outside.layer = null;
+    _inside.layer = null;
+    _tint.layer = null;
+    _outsideMotion.layer = null;
+    _insideMotion.layer = null;
+    super.dispose();
+  }
+
+  Rect get _lensBounds {
+    final rect = _slots
+        .lensRect(
+          position: _lens.value,
+          stretch: _jelly.value,
+          height: size.height,
+          lift: _lift.value,
+        )
+        .shift(Offset(-_slots.cellStart(_index), 0));
+    return _textDirection == TextDirection.ltr
+        ? rect
+        : Rect.fromLTRB(
+            size.width - rect.right,
+            rect.top,
+            size.width - rect.left,
+            rect.bottom,
+          );
+  }
+
+  Matrix4? _motion(double scale) {
+    final direction = _textDirection == TextDirection.ltr ? 1 : -1;
+    final shift = _parallax.value * size.width * direction;
+    if (scale == 1 && shift == 0) {
+      return null;
+    }
+    final center = size.center(Offset.zero);
+    return Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(
+      center.dx * (1 - scale) + shift,
+      center.dy * (1 - scale),
+      0,
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final motion = _motion(1);
+    if (motion != null) {
+      transform.multiply(motion);
+    }
+  }
+
+  void _paintMoved(
+    PaintingContext context,
+    Offset offset,
+    Matrix4? motion,
+    LayerHandle<TransformLayer> handle,
+  ) {
+    if (motion == null) {
+      handle.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    handle.layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      motion,
+      super.paint,
+      oldLayer: handle.layer,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) {
+      return;
+    }
+    final rest = _motion(1);
+    final magnified = _motion(1 + _lensMagnify * _lift.value);
+    final bounds = Offset.zero & size;
+    Rect moved(Matrix4? motion) =>
+        motion == null ? bounds : MatrixUtils.transformRect(motion, bounds);
+    final lensBounds = _lensBounds;
+    // The lens rests [_barPadding] past its destination, over the edges of
+    // the neighbours where nothing is drawn.
+    final reached = Rect.fromLTRB(
+      lensBounds.left + _barPadding,
+      lensBounds.top,
+      lensBounds.right - _barPadding,
+      lensBounds.bottom,
+    );
+    final outside = _part != _LensPart.inside;
+    final inside = _part != _LensPart.outside;
+    if (!reached.overlaps(moved(rest)) && !reached.overlaps(moved(magnified))) {
+      _outside.layer = null;
+      _inside.layer = null;
+      _tint.layer = null;
+      _insideMotion.layer = null;
+      if (outside) {
+        _paintMoved(context, offset, rest, _outsideMotion);
+      } else {
+        _outsideMotion.layer = null;
+      }
+      return;
+    }
+    final reach = moved(rest).expandToInclude(bounds).inflate(_labelInset);
+    final lens = lensShape.getOuterPath(lensBounds);
+    if (outside) {
+      _outside.layer = context.pushClipPath(
+        needsCompositing,
+        offset,
+        reach,
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(reach)
+          ..addPath(lens, Offset.zero),
+        (context, offset) => _paintMoved(context, offset, rest, _outsideMotion),
+        oldLayer: _outside.layer,
+      );
+    } else {
+      _outside.layer = null;
+      _outsideMotion.layer = null;
+    }
+    if (inside) {
+      _inside.layer = context.pushClipPath(
+        needsCompositing,
+        offset,
+        lensBounds,
+        lens,
+        (context, offset) =>
+            _paintTinted(context, offset, lensBounds, magnified),
+        oldLayer: _inside.layer,
+      );
+    } else {
+      _inside.layer = null;
+      _tint.layer = null;
+      _insideMotion.layer = null;
+    }
+  }
+
+  void _paintTinted(
+    PaintingContext context,
+    Offset offset,
+    Rect lensBounds,
+    Matrix4? motion,
+  ) {
+    final filter = ColorFilter.mode(_color, BlendMode.srcIn);
+    if (needsCompositing) {
+      _tint.layer = context.pushColorFilter(
+        offset,
+        filter,
+        (context, offset) =>
+            _paintMoved(context, offset, motion, _insideMotion),
+        oldLayer: _tint.layer,
+      );
+      return;
+    }
+    _tint.layer = null;
+    final canvas = context.canvas
+      ..saveLayer(lensBounds.shift(offset), Paint()..colorFilter = filter);
+    _paintMoved(context, offset, motion, _insideMotion);
+    canvas.restore();
+  }
+}

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/settings.dart';
+import '../../../app/lumen_tokens.dart';
 import '../../../core/android_timer_display.dart';
 import '../../../core/reminders.dart';
 import '../../../core/ui.dart';
@@ -9,7 +10,7 @@ import '../../../data/models.dart';
 import '../../../data/providers.dart';
 import '../../settings/view/android_timer_display_settings.dart';
 import '../../settings/widgets/settings_controls.dart';
-import '../../wallpaper/widgets/builtin_wallpaper_grid.dart';
+import '../../wallpaper/view/wallpaper_layer.dart' show MonetBackground;
 
 /// A three-step introduction. Finishing only sets `onboarded`; routing is owned
 /// by the app shell. Every individual step can be skipped.
@@ -25,13 +26,12 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   int _goal = 8;
   bool _busy = false;
   bool _permissionBusy = false;
-  // A quick second tap during the step animation would otherwise advance two
-  // steps and skip the wallpaper choice entirely.
+  // A quick second tap during the step animation would skip a configuration step.
   bool _transitioning = false;
   final _scroll = ScrollController();
   bool? _notifications;
   String? _error;
-  late WallpaperChoice _wallpaper;
+  late ThemeMode _themeMode;
   late AndroidTimerDisplayMode _display;
 
   bool get _canAdvance => !_busy && !_transitioning;
@@ -59,7 +59,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   void initState() {
     super.initState();
     final settings = ref.read(settingsProvider);
-    _wallpaper = settings.focusWallpaper;
+    _themeMode = settings.themeMode;
     _display = settings.androidTimerDisplay;
     _readPermission();
   }
@@ -89,12 +89,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       if (_step == 1 && !skip) {
         await ref
             .read(settingsProvider.notifier)
-            .update(
-              (s) => s.copyWith(
-                focusWallpaper: _wallpaper,
-                restWallpaper: _wallpaper,
-              ),
-            );
+            .update((s) => s.copyWith(themeMode: _themeMode));
       }
       if (_step == 2) {
         await ref
@@ -307,11 +302,11 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     ],
   );
 
-  Widget _chooseWallpaper(BuildContext context) => Column(
+  Widget _chooseAppearance(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        context.l10n.copy971dbda3af,
+        context.t('选择外观', 'Choose an appearance'),
         style: TextStyle(
           color: context.fg,
           fontSize: 30,
@@ -321,16 +316,78 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       ),
       const SizedBox(height: 14),
       Text(
-        context.l10n.copy142b53f2d0,
+        context.t(
+          '莫奈柔光会陪伴每个页面。之后可在设置中切换浅色、深色或跟随系统。',
+          'Soft Monet light stays behind your pages. You can change the light or dark mode, or follow your system, in Settings.',
+        ),
         style: TextStyle(color: context.muted, height: 1.7, fontSize: 14),
       ),
       const SizedBox(height: 26),
-      BuiltinWallpaperGrid(
-        selected: _wallpaper,
-        compact: true,
-        onSelected: (choice) {
+      ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: SizedBox(
+          height: 190,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const MonetBackground(flow: false),
+              Center(
+                child: Container(
+                  width: 126,
+                  height: 126,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        Theme.of(context).colorScheme.surface,
+                        context.lumen.accent.withValues(alpha: .28),
+                      ],
+                    ),
+                    border: Border.all(color: context.lumen.glassBorder),
+                    boxShadow: [
+                      BoxShadow(
+                        color: context.accent.withValues(alpha: .16),
+                        blurRadius: 24,
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Text(
+                      '25:00',
+                      style: TextStyle(
+                        color: context.fg,
+                        fontFamily: 'LumenDial',
+                        fontSize: 33,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 24),
+      LumenSegmentedControl<ThemeMode>(
+        segments: [
+          ButtonSegment(
+            value: ThemeMode.light,
+            label: Text(context.l10n.copyedd20386ac),
+          ),
+          ButtonSegment(
+            value: ThemeMode.dark,
+            label: Text(context.l10n.copy15d090811c),
+          ),
+          ButtonSegment(
+            value: ThemeMode.system,
+            label: Text(context.l10n.copy0f2b6402a6),
+          ),
+        ],
+        value: _themeMode,
+        onChanged: (value) {
           context.haptics.selectionClick();
-          setState(() => _wallpaper = choice);
+          setState(() => _themeMode = value);
         },
       ),
     ],
@@ -340,7 +397,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        context.l10n.copy3831feecfe,
+        context.t('设定每日目标', 'Set a daily goal'),
         style: TextStyle(
           color: context.fg,
           fontSize: 30,
@@ -609,7 +666,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                         key: ValueKey(_step),
                         child: switch (_step) {
                           0 => _intro(context),
-                          1 => _chooseWallpaper(context),
+                          1 => _chooseAppearance(context),
                           _ => _chooseGoal(context),
                         },
                       ),
@@ -635,7 +692,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                           _busy
                               ? context.l10n.copy4c8592ba9a
                               : _step == 2
-                              ? context.l10n.copy414cb1fe73
+                              ? context.t('进入刻光', 'Enter Lumen')
                               : context.l10n.copya4bd825580,
                         ),
                       ),

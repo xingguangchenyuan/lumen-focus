@@ -38,6 +38,21 @@ abstract final class AndroidTimerDisplay {
     }
   }
 
+  /// Publish the current durable timer projection to Android's home widget.
+  /// The native plugin stores this in its own app-private preferences so the
+  /// system can render after a process restart without starting a Flutter engine.
+  static Future<bool> syncWidget(Map<String, dynamic> snapshot) async {
+    if (!supported) return false;
+    try {
+      await _channel.invokeMethod<void>('syncWidget', snapshot);
+      return true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   static void setControlHandler(
     Future<void> Function(Map<Object?, Object?>)? handler,
   ) {

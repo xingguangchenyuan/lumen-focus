@@ -42,6 +42,20 @@ public final class LumenTimerGuardPlugin implements FlutterPlugin, MethodChannel
     }
 
     private void onDisplayCall(MethodCall call, MethodChannel.Result result) {
+        if (app == null) {
+            result.error("engine_detached", "Timer display engine is detached.", null);
+            return;
+        }
+        // The home widget is independent of the optional floating display.
+        if ("syncWidget".equals(call.method)) {
+            try {
+                TimerWidgetSnapshotStore.publish(app, call.arguments);
+                result.success(null);
+            } catch (RuntimeException error) {
+                result.error("widget_unavailable", error.getMessage(), null);
+            }
+            return;
+        }
         if (display == null) {
             result.error("overlay_unavailable", "Timer overlay is unavailable.", null);
             return;

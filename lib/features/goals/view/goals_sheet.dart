@@ -193,7 +193,7 @@ class _GoalsSheetState extends ConsumerState<GoalsSheet> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: SegmentedButton<bool>(
+            child: LumenSegmentedControl<bool>(
               segments: [
                 ButtonSegment(
                   value: false,
@@ -206,13 +206,11 @@ class _GoalsSheetState extends ConsumerState<GoalsSheet> {
                   icon: const Icon(Icons.alarm_rounded, size: 16),
                 ),
               ],
-              selected: {_schedules},
-              onSelectionChanged: (value) {
+              value: _schedules,
+              onChanged: (value) {
                 context.haptics.selectionClick();
-                setState(() => _schedules = value.first);
+                setState(() => _schedules = value);
               },
-              showSelectedIcon: false,
-              expandedInsets: EdgeInsets.zero,
             ),
           ),
           const SizedBox(height: 12),

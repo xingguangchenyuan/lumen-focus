@@ -27,6 +27,8 @@ void main() {
           await app.navigateTab(tester, locale == 'zh' ? '任务' : 'Tasks');
           await tester.tap(find.byKey(const ValueKey('task-bulk-toggle')));
           await app.pumpApp(tester);
+          await tester.tap(find.text(locale == 'zh' ? '批量整理' : 'Organize'));
+          await app.pumpApp(tester);
           final circle = find.byKey(const ValueKey('task-toggle-shell-0'));
           expect(circle.hitTestable(), findsOneWidget);
           await tester.tap(circle);

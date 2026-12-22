@@ -16,13 +16,14 @@ import 'timer_provider_test.dart'
     show MemoryJournal, MemorySessions, RecordingEffects;
 
 void main() {
-  Widget host(Widget child, {Size size = const Size(360, 780)}) => MaterialApp(
+  Widget host(
+    Widget child, {
+    Size size = const Size(360, 780),
+    TextScaler textScaler = const TextScaler.linear(1.3),
+  }) => MaterialApp(
     theme: ThemeData.dark(useMaterial3: true),
     home: MediaQuery(
-      data: MediaQueryData(
-        size: size,
-        textScaler: const TextScaler.linear(1.3),
-      ),
+      data: MediaQueryData(size: size, textScaler: textScaler),
       child: Scaffold(body: Center(child: child)),
     ),
   );
@@ -68,6 +69,51 @@ void main() {
       await tester.pump();
       expect(minutes.single, greaterThan(25));
       expect(minutes.single, lessThanOrEqualTo(33));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'dial title and phase stay inside the glass face on a small screen',
+    (tester) async {
+      final now = DateTime.utc(2026);
+      const dialSize = 200.0;
+      await tester.pumpWidget(
+        host(
+          SizedBox.square(
+            dimension: dialSize,
+            child: TimerDial(
+              state: const TimerState(),
+              now: () => now,
+              onExpired: () {},
+              onPhaseChanged: (_) {},
+              onMinutesChanged: (_) {},
+              focusTitle: 'Narrow focus title',
+              vibration: false,
+            ),
+          ),
+          size: const Size(320, 640),
+          textScaler: const TextScaler.linear(1.6),
+        ),
+      );
+
+      final dialRect = tester.getRect(find.byKey(const Key('timer-dial')));
+      final centerBounds = tester.getRect(
+        find.byKey(const ValueKey('timer-dial-center-content')),
+      );
+      final titleRect = tester.getRect(find.text('Narrow focus title'));
+      final phaseRect = tester.getRect(find.text('Focus'));
+      final glassFace = dialRect.deflate(dialSize * 0.20);
+
+      expect(centerBounds.width, dialSize * .52);
+      expect(centerBounds.height, dialSize * .52);
+      for (final textRect in [titleRect, phaseRect]) {
+        expect(textRect.left, greaterThanOrEqualTo(glassFace.left));
+        expect(textRect.right, lessThanOrEqualTo(glassFace.right));
+        expect(textRect.top, greaterThanOrEqualTo(glassFace.top));
+        expect(textRect.bottom, lessThanOrEqualTo(glassFace.bottom));
+      }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -183,6 +229,39 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('quick note saves to the active session without pausing it', (
+    tester,
+  ) async {
+    final container = await focusHarness(tester);
+    final main = find.byKey(const Key('timer-main-button'));
+    await tester.ensureVisible(main);
+    await tester.tap(main);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final before = container.read(timerProvider);
+    final noteButton = find.byKey(const Key('focus-quick-note-button'));
+    expect(tester.widget<IconButton>(noteButton).onPressed, isNotNull);
+    await tester.tap(noteButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final field = find.byKey(const Key('focus-quick-note-field'));
+    expect(field, findsOneWidget);
+    await tester.enterText(field, 'Check the source before sharing.');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('focus-quick-note-save')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final after = container.read(timerProvider);
+    expect(after.status, TimerStatus.running);
+    expect(after.endAt, before.endAt);
+    expect(after.note, 'Check the source before sharing.');
+    expect(find.byKey(const Key('focus-quick-note-field')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('phase tabs switch directly to the selected timer rhythm', (
     tester,

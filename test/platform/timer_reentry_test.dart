@@ -206,7 +206,10 @@ void main() {
     foregroundTimerEntry();
     foreground.handler!.onNotificationPressed();
     await Future<void>.delayed(Duration.zero);
-    expect(opens, ['openFocus']);
+    // The durable foreground projection is published to the independent home
+    // widget before the notification's explicit app-open handoff. Neither
+    // operation mutates the timer or creates a startup route.
+    expect(opens, ['syncWidget', 'openFocus']);
     expect(foreground.launchRoutes, isEmpty);
     expect(
       await FlutterForegroundTask.getData<String>(
