@@ -18,6 +18,7 @@ if ($JavaHome) {
     $javac = (Get-Command javac -ErrorAction Stop).Source
 }
 $core = Join-Path $projectRoot 'android/app/src/main/java/app/lumenfocus/lumen_focus/recurring/RecurringReminderCore.java'
+$dateTime = Join-Path $projectRoot 'android/app/src/main/java/app/lumenfocus/lumen_focus/recurring/RecurringReminderDateTime.java'
 $checks = Join-Path $sourceRoot 'RecurringReminderChecks.java'
 $guard = Join-Path $projectRoot 'android/app/src/main/java/app/lumenfocus/lumen_focus/recurring/RecurringReminderDatabaseGuard.java'
 $connection = Join-Path $projectRoot 'lib/data/connection_native.dart'
@@ -47,6 +48,7 @@ foreach ($required in @(
     's.enabled = 1',
     'template.getString("recurrence")',
     'template.getString("reminderAt")',
+    'RecurringReminderDateTime.parse(',
     'effectiveStart.equals(rule.startDate)',
     'seriesId',
     'occurrenceKey')) {
@@ -63,7 +65,7 @@ if (-not $pathProviderText.Contains('getApplicationSupportPath') -or
     -not $pathProviderText.Contains('_applicationContext.filesDir')) {
     throw 'path_provider_android no longer maps application support to filesDir; review the database guard.'
 }
-& $javac --release 17 -encoding UTF-8 -d $classes $core $checks
+& $javac --release 17 -encoding UTF-8 -d $classes $core $dateTime $checks
 if ($LASTEXITCODE -ne 0) { throw "Recurring reminder JVM compilation failed: $LASTEXITCODE" }
 
 $entry = 'app.lumenfocus.lumen_focus.recurring.RecurringReminderChecks'

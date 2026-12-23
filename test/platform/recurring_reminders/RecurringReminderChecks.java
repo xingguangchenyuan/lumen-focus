@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -122,6 +123,12 @@ public final class RecurringReminderChecks {
     }
 
     private static void unit(File root) throws Exception {
+        equal(LocalDateTime.parse("2026-11-25T09:30:00").atZone(ZONE),
+                RecurringReminderDateTime.parse("2026-11-25T09:30:00", ZONE),
+                "local civil template time parsed in system zone");
+        equal(Instant.parse("2026-11-25T01:30:00Z").atZone(ZONE),
+                RecurringReminderDateTime.parse("2026-11-25T01:30:00Z", ZONE),
+                "legacy UTC template time remains supported");
         calendarRules();
         Fixture empty = new Fixture(root, "empty");
         empty.core.sync(List.of(), true, morning("2026-11-25"), ZONE);

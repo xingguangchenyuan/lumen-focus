@@ -5,7 +5,6 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 import java.io.File;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -57,10 +56,10 @@ final class RecurringReminderDatabaseGuard {
                 Log.i(TAG, "Skipping recurring notification: durable template has changed");
                 return false;
             }
-            // Dates in FocusTask.toJson() are UTC ISO strings. A changed reminder
-            // time/date must not emit a stale alarm while full native sync is pending.
-            ZonedDateTime reminder = Instant.parse(template.getString("reminderAt"))
-                    .atZone(ZoneId.systemDefault());
+            // Recurring templates store reminder and due values as local civil time.
+            // Older templates may still contain UTC ISO timestamps.
+            ZonedDateTime reminder = RecurringReminderDateTime.parse(
+                    template.getString("reminderAt"), ZoneId.systemDefault());
             LocalDate definitionDate;
             String occurrenceKey = template.optString("occurrenceKey", null);
             if (occurrenceKey != null && !occurrenceKey.isEmpty()) {
@@ -73,8 +72,8 @@ final class RecurringReminderDatabaseGuard {
                 if (definitionInstant == null || definitionInstant.isEmpty()) {
                     definitionInstant = template.getString("createdAt");
                 }
-                definitionDate = Instant.parse(definitionInstant)
-                        .atZone(ZoneId.systemDefault()).toLocalDate();
+                definitionDate = RecurringReminderDateTime.parse(
+                        definitionInstant, ZoneId.systemDefault()).toLocalDate();
             }
             LocalDate reminderDate = reminder.toLocalDate();
             LocalDate effectiveStart = definitionDate.isAfter(reminderDate)
@@ -95,4 +94,5 @@ final class RecurringReminderDatabaseGuard {
             return false;
         }
     }
+
 }
