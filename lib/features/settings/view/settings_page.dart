@@ -110,108 +110,64 @@ class SettingsPage extends ConsumerWidget {
       ),
     ]);
 
-    Widget columns(bool wide) => wide
-        ? Column(
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: appearance),
-                  const SizedBox(width: 18),
-                  Expanded(child: focus),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: data),
-                  const SizedBox(width: 18),
-                  Expanded(child: about),
-                ],
-              ),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              appearance,
-              const SizedBox(height: 20),
-              focus,
-              const SizedBox(height: 20),
-              data,
-              const SizedBox(height: 20),
-              about,
-            ],
-          );
-
     return SafeArea(
       bottom: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  context.l10n.tabSettings,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  context.l10n.copyf8df4b2c49,
-                  style: TextStyle(
-                    color: context.muted,
-                    fontSize: 13,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                _SettingsSurface(
-                  onTap: () => _sheet(context, const TimerSettingsSheet()),
-                  padding: const EdgeInsets.fromLTRB(20, 16, 18, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        padding: LumenLayout.pagePadding(context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LumenPageHeader(
+              title: context.l10n.tabSettings,
+              subtitle: context.l10n.copyf8df4b2c49,
+            ),
+            GlassCard(
+              onTap: () => _sheet(context, const TimerSettingsSheet()),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              context.l10n.copy9037e357c0,
-                              style: TextStyle(
+                      Expanded(
+                        child: Text(
+                          context.l10n.copy9037e357c0,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
                                 color: context.muted,
-                                fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                letterSpacing: 1.2,
                               ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.tune_rounded,
-                            color: context.accent,
-                            size: 18,
-                          ),
-                        ],
+                        ),
                       ),
-                      const SizedBox(height: 10),
-                      FocusRhythm(
-                        focusMinutes: settings.focusMinutes,
-                        breakMinutes: settings.shortBreakMinutes,
-                        rounds: settings.longBreakEvery,
-                      ),
+                      Icon(Icons.tune_rounded, color: context.accentText, size: 18),
                     ],
                   ),
-                ),
-                const SizedBox(height: 28),
-                LayoutBuilder(
-                  builder: (context, constraints) =>
-                      columns(constraints.maxWidth >= 760),
-                ),
-              ],
+                  const SizedBox(height: LumenLayout.titleGap),
+                  FocusRhythm(
+                    focusMinutes: settings.focusMinutes,
+                    breakMinutes: settings.shortBreakMinutes,
+                    rounds: settings.longBreakEvery,
+                  ),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: LumenLayout.sectionGap),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final columnWidth = width >= 760
+                    ? (width - LumenLayout.sectionGap) / 2
+                    : width;
+                return Wrap(
+                  spacing: LumenLayout.sectionGap,
+                  runSpacing: LumenLayout.sectionGap,
+                  children: [
+                    for (final section in [appearance, focus, data, about])
+                      SizedBox(width: columnWidth, child: section),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -227,69 +183,27 @@ class _SettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: LumenLayout.titleGap,
     children: [
-      Padding(
-        padding: const EdgeInsets.only(left: 2, bottom: 10),
-        child: Text(
-          title,
-          style: TextStyle(
-            color: context.fg,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+      Text(title, style: LumenLayout.sectionTitle(context)),
+      GlassCard(
+        padding: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: child,
       ),
-      _SettingsSurface(padding: EdgeInsets.zero, child: child),
     ],
   );
-}
-
-class _SettingsSurface extends StatelessWidget {
-  const _SettingsSurface({
-    required this.child,
-    this.padding = const EdgeInsets.all(16),
-    this.onTap,
-  });
-
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(22);
-    return Material(
-      color: colors.surface,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(color: colors.onSurface.withValues(alpha: .09)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? Padding(padding: padding, child: child)
-          : InkWell(
-              onTap: () {
-                context.haptics.selectionClick();
-                onTap!();
-              },
-              borderRadius: radius,
-              child: Padding(padding: padding, child: child),
-            ),
-    );
-  }
 }
 
 class _SettingsDivider extends StatelessWidget {
   const _SettingsDivider();
 
   @override
-  Widget build(BuildContext context) => Divider(
+  Widget build(BuildContext context) => const Divider(
     height: 1,
-    indent: 64,
-    endIndent: 20,
-    color: context.fg.withValues(alpha: .07),
+    indent:
+        LumenLayout.cardPadding + _SettingsRow.iconSize + _SettingsRow.iconGap,
+    endIndent: LumenLayout.cardPadding,
   );
 }
 
@@ -300,6 +214,9 @@ class _SettingsRow extends StatelessWidget {
     this.subtitle,
     required this.onTap,
   });
+  static const iconSize = 40.0;
+  static const iconGap = 12.0;
+
   final IconData icon;
   final String title;
   final String? subtitle;
@@ -310,21 +227,23 @@ class _SettingsRow extends StatelessWidget {
     button: true,
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
+        padding: const EdgeInsets.symmetric(
+          horizontal: LumenLayout.cardPadding,
+          vertical: 12,
+        ),
         child: Row(
+          spacing: iconGap,
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: iconSize,
+              height: iconSize,
               decoration: BoxDecoration(
                 color: context.accent.withValues(alpha: .10),
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, color: context.accent, size: 20),
+              child: Icon(icon, color: context.accentText, size: 20),
             ),
-            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,7 +257,7 @@ class _SettingsRow extends StatelessWidget {
                     ),
                   ),
                   if (subtitle != null) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: LumenLayout.subtitleGap),
                     Text(
                       subtitle!,
                       maxLines: 2,
@@ -353,7 +272,6 @@ class _SettingsRow extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 12),
             Icon(Icons.chevron_right_rounded, color: context.muted, size: 20),
           ],
         ),

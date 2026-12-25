@@ -222,6 +222,7 @@ void main() {
             find.byType(TextField).first,
             'Read one chapter',
           );
+          await tester.pump();
           final save = find.text(chinese ? '保存任务' : 'Save task');
           debugPrint('smoke: title entered');
           await tester.ensureVisible(save);

@@ -81,16 +81,16 @@ class BadgeMedallion extends StatelessWidget {
     required this.id,
     required this.earned,
     this.size = 72,
+    this.earnedColor,
   });
   final String id;
   final bool earned;
   final double size;
+  final Color? earnedColor;
 
   @override
   Widget build(BuildContext context) {
-    final color = earned
-        ? const Color(0xFFD8BB83)
-        : context.muted.withValues(alpha: .4);
+    final color = earned ? earnedColor ?? context.accentText : context.muted;
     return Container(
       width: size,
       height: size,
@@ -103,7 +103,7 @@ class BadgeMedallion extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: earned
-              ? const Color(0xFFD8BB83).withValues(alpha: .09)
+              ? color.withValues(alpha: .09)
               : context.fg.withValues(alpha: .025),
           border: Border.all(color: color.withValues(alpha: .5), width: 1.2),
         ),
@@ -122,6 +122,7 @@ class BadgesSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final earned = ref.watch(earnedBadgesProvider);
+    final labelSize = MediaQuery.textScalerOf(context).scale(13);
     final dates =
         ref.watch(preferencesProvider).getStringList('goal_badge_dates') ??
         <String>[];
@@ -131,39 +132,25 @@ class BadgesSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.l10n.copy886ecc6942,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 7),
-                      Text(
-                        context.l10n.message90d63288((earned.length).toString(), (badgeIds.length).toString()),
-                        style: TextStyle(color: context.muted, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: context.l10n.copyfbd8cee012,
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
+            padding: const EdgeInsets.fromLTRB(24, 8, 16, 0),
+            child: LumenSheetHeader(title: context.l10n.copy886ecc6942),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
+            child: Text(
+              context.l10n.message90d63288(
+                earned.length.toString(),
+                badgeIds.length.toString(),
+              ),
+              style: TextStyle(color: context.muted, fontSize: 12),
             ),
           ),
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.fromLTRB(24, 14, 24, 30),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 200,
-                mainAxisExtent: 205,
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 16 * labelSize,
+                mainAxisExtent: 124 + 6 * labelSize,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
               ),
@@ -175,7 +162,7 @@ class BadgesSheet extends ConsumerWidget {
                   padding: const EdgeInsets.all(12),
                   onTap: () => showGlassSheet<void>(
                     context,
-                    builder: (sheetContext) {
+                    builder: (context) {
                       final storedDate = dates
                           .where((value) => value.startsWith('$id|'))
                           .firstOrNull;
@@ -184,19 +171,15 @@ class BadgesSheet extends ConsumerWidget {
                           : DateTime.tryParse(
                               storedDate.substring(id.length + 1),
                             );
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(28, 12, 28, 30),
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            LumenSheetHeader(title: badgeName(context, id)),
+                            const SizedBox(height: 20),
                             BadgeMedallion(id: id, earned: unlocked, size: 112),
-                            const SizedBox(height: 22),
-                            Text(
-                              badgeName(context, id),
-                              style: Theme.of(context).textTheme.headlineSmall,
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 20),
                             Text(
                               badgeDescription(context, id),
                               style: TextStyle(
@@ -210,20 +193,25 @@ class BadgesSheet extends ConsumerWidget {
                               unlocked
                                   ? date == null
                                         ? context.l10n.copybea64a3bcb
-                                        : context.l10n.message4a4809f3((date.year).toString(), (date.month).toString(), (date.day).toString())
+                                        : context.l10n.message4a4809f3(
+                                            date.year.toString(),
+                                            date.month.toString(),
+                                            date.day.toString(),
+                                          )
                                   : context.l10n.copy04dd60ae0a,
+                              textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: unlocked
-                                    ? const Color(0xFFD8BB83)
+                                    ? context.accentText
                                     : context.muted,
-                                fontSize: 12,
+                                fontSize: 13,
                               ),
                             ),
                             const SizedBox(height: 24),
                             SizedBox(
                               width: double.infinity,
                               child: FilledButton(
-                                onPressed: () => Navigator.pop(sheetContext),
+                                onPressed: () => Navigator.maybePop(context),
                                 child: Text(context.l10n.copy008f981397),
                               ),
                             ),
@@ -241,6 +229,7 @@ class BadgesSheet extends ConsumerWidget {
                         badgeName(context, id),
                         textAlign: TextAlign.center,
                         maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13,
                           color: unlocked ? context.fg : context.muted,
@@ -251,11 +240,10 @@ class BadgesSheet extends ConsumerWidget {
                         unlocked
                             ? context.l10n.copybea64a3bcb
                             : context.l10n.copy612859beb2,
+                        textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 10,
-                          color: unlocked
-                              ? const Color(0xFFD8BB83)
-                              : context.muted.withValues(alpha: .7),
+                          fontSize: 12,
+                          color: unlocked ? context.accentText : context.muted,
                         ),
                       ),
                     ],

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/liquid_glass.dart';
 
@@ -5,7 +6,9 @@ import '../app/lumen_tokens.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'glass_backdrop.dart';
 import 'haptics.dart';
+import 'lumen_layout.dart';
 
+export 'lumen_layout.dart';
 export 'lumen_segmented_control.dart';
 
 export 'haptics.dart' show AppHaptics, AppHapticsScope;
@@ -40,7 +43,9 @@ extension LumenContext on BuildContext {
   Color get fg => Theme.of(this).colorScheme.onSurface;
   Color get muted => Theme.of(this).colorScheme.onSurfaceVariant;
   Color get accent => Theme.of(this).colorScheme.primary;
+  Color get accentText => lumen.accentText;
   Color get rest => Theme.of(this).colorScheme.secondary;
+  Color get restText => lumen.restText;
   Color get danger => Theme.of(this).colorScheme.error;
 }
 
@@ -48,18 +53,36 @@ class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(16),
+    this.padding = const EdgeInsets.all(LumenLayout.cardPadding),
     this.margin,
     this.onTap,
-    this.borderRadius = 22,
+    this.selected = false,
+    this.borderRadius = LumenLayout.cardRadius,
     this.opacity,
-  });
+    this.clipBehavior = Clip.none,
+  }) : _compact = false;
+
+  /// A flat surface for repeated list items and compact controls.
+  const GlassCard.compact({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(LumenLayout.cardPadding),
+    this.margin,
+    this.onTap,
+    this.selected = false,
+  }) : _compact = true,
+       borderRadius = LumenLayout.compactRadius,
+       clipBehavior = Clip.antiAlias,
+       opacity = null;
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry? margin;
   final VoidCallback? onTap;
+  final bool selected;
   final double borderRadius;
+  final Clip clipBehavior;
+  final bool _compact;
 
   /// Retained for older previews; content cards stay opaque by design.
   final double? opacity;
@@ -76,13 +99,14 @@ class GlassCard extends StatelessWidget {
         : tokens.surface;
     final backdrop = preview ? GlassBackdrop.surface(context) : null;
     final card = Material(
-      color: surface,
+      color: selected ? tokens.accentSoft : surface,
+      clipBehavior: clipBehavior,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shadowColor: tokens.shadow,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: BorderSide(color: tokens.line),
+        side: BorderSide(color: selected ? tokens.accentText : tokens.line),
       ),
       child: onTap == null
           ? Padding(padding: padding, child: child)
@@ -95,6 +119,9 @@ class GlassCard extends StatelessWidget {
               child: Padding(padding: padding, child: child),
             ),
     );
+    if (_compact) {
+      return Padding(padding: margin ?? EdgeInsets.zero, child: card);
+    }
     return Padding(
       padding: margin ?? EdgeInsets.zero,
       child: preview
@@ -164,10 +191,11 @@ class LumenGlass extends StatelessWidget {
     final style = LiquidGlassStyle.regular(colors)
         .scale(strength)
         .copyWith(
-          tint: tokens.surface.withValues(
-            alpha: sheet ? .78 + .10 * strength : .38 + .24 * strength,
+          // Keep labels legible even at minimum strength over a photo.
+          tint: tokens.glass.withValues(
+            alpha: tokens.glass.a + (sheet ? .08 : .03) * strength,
           ),
-          blur: (sheet ? 14 : 9) * strength,
+          blur: sheet ? 8 + 6 * strength : 9 * strength,
           refraction: (sheet ? 16 : 42) * strength,
           dispersion: .35 * strength,
         );
@@ -201,6 +229,133 @@ class LumenGlass extends StatelessWidget {
   }
 }
 
+class LumenSheetHeader extends StatelessWidget {
+  const LumenSheetHeader({
+    super.key,
+    required this.title,
+    this.trailing,
+    this.busy = false,
+  });
+
+  final String title;
+  final Widget? trailing;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: !busy,
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(color: context.fg, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+        ?trailing,
+        IconButton(
+          tooltip: context.l10n.copyfbd8cee012,
+          onPressed: busy ? null : () => Navigator.maybePop(context),
+          icon: const Icon(Icons.close_rounded),
+        ),
+      ],
+    ),
+  );
+}
+
+class LumenSaveButton extends StatelessWidget {
+  const LumenSaveButton({
+    super.key,
+    required this.label,
+    required this.saving,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool saving;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: saving ? null : onPressed,
+    child: saving
+        ? Semantics(
+            liveRegion: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: context.muted,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(child: Text(context.t('正在保存…', 'Saving…'))),
+              ],
+            ),
+          )
+        : Text(label, textAlign: TextAlign.center),
+  );
+}
+
+/// Shared by editors that commit a draft before closing their own sheet.
+mixin LumenSaveState<T extends StatefulWidget> on State<T> {
+  bool _saving = false;
+  String? _saveError;
+
+  bool get saving => _saving;
+  String? get saveError => _saveError;
+
+  void clearSaveError() {
+    if (_saveError != null) setState(() => _saveError = null);
+  }
+
+  Future<void> saveAndClose(
+    Future<void> Function() save, {
+    required String errorMessage,
+  }) async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      await save();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError = errorMessage;
+      });
+      return;
+    }
+    if (!mounted) return;
+    context.haptics.mediumImpact();
+    if (!closeLumenSheet(context)) setState(() => _saving = false);
+  }
+}
+
+/// Async actions must only dismiss their own sheet, even if a timer finished
+/// and presented a second modal while the write was pending.
+bool closeLumenSheet(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route is! PopupRoute || !route.isActive) return false;
+  if (route.isCurrent) {
+    route.navigator!.pop();
+  } else {
+    route.navigator!.removeRoute(route);
+  }
+  return true;
+}
+
 Future<T?> showGlassSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -222,40 +377,69 @@ Future<T?> showGlassSheet<T>(
             reverseDuration: Duration(milliseconds: 220),
           ),
     constraints: const BoxConstraints(maxWidth: 640),
-    builder: (context) => GlassBackdrop.exclude(
-      child: LumenGlass(
-        sheet: true,
-        padding: EdgeInsets.zero,
-        child: SafeArea(
-          top: false,
-          child: Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 36),
-                child: Builder(builder: builder),
-              ),
-              Semantics(
-                button: true,
-                label: MaterialLocalizations.of(context)
-                    .modalBarrierDismissLabel,
-                onTap: () => Navigator.pop(context),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Container(
-                    height: 4,
-                    width: 36,
-                    decoration: BoxDecoration(
-                      color: context.fg.withValues(alpha: .26),
-                      borderRadius: BorderRadius.circular(2),
+    builder: (context) => _SheetDragGuard(
+      child: GlassBackdrop.exclude(
+        child: LumenGlass(
+          sheet: true,
+          padding: EdgeInsets.zero,
+          child: SafeArea(
+            top: false,
+            child: Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 36),
+                  child: Builder(builder: builder),
+                ),
+                Semantics(
+                  button: true,
+                  label: MaterialLocalizations.of(context)
+                      .modalBarrierDismissLabel,
+                  onTap: () => Navigator.maybePop(context),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Container(
+                      height: 4,
+                      width: 36,
+                      decoration: BoxDecoration(
+                        color: context.muted,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     ),
   );
+}
+
+/// Material's drag-to-dismiss calls pop directly, bypassing PopScope. Claim
+/// only blocked drags, leaving scroll views and normal sheet gestures native.
+class _SheetDragGuard extends StatelessWidget {
+  const _SheetDragGuard({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final route = ModalRoute.of(context)!;
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      gestures: {
+        VerticalDragGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<VerticalDragGestureRecognizer>(
+              () => VerticalDragGestureRecognizer(
+                allowedButtonsFilter: (_) =>
+                    route.popDisposition == RoutePopDisposition.doNotPop,
+              ),
+              (recognizer) => recognizer.onUpdate = (_) {},
+            ),
+      },
+      child: child,
+    );
+  }
 }

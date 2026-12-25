@@ -133,7 +133,7 @@ class _AndroidTimerDisplaySettingsState
                       ? Icons.check_circle_outline_rounded
                       : Icons.layers_outlined,
                   color: !_checking && _overlayAllowed == true
-                      ? context.accent
+                      ? context.accentText
                       : context.muted,
                   size: 21,
                 ),
@@ -151,7 +151,7 @@ class _AndroidTimerDisplaySettingsState
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       color: !_checking && _overlayAllowed == true
-                          ? context.accent
+                          ? context.accentText
                           : context.muted,
                       fontSize: 12,
                     ),

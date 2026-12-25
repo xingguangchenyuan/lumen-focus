@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lumen_focus/app/settings.dart';
+import 'package:lumen_focus/app/theme.dart';
+import 'package:lumen_focus/core/ui.dart';
 import 'package:lumen_focus/data/providers.dart';
 import 'package:lumen_focus/features/sounds/providers/sound_provider.dart';
 import 'package:lumen_focus/features/sounds/view/sound_sheet.dart';
@@ -26,6 +29,19 @@ class _FixedSettings extends SettingsNotifier {
 class _SilentSounds extends SoundController {
   @override
   SoundState build() => const SoundState();
+}
+
+class _PendingSceneSettings extends _FixedSettings {
+  _PendingSceneSettings() : super(const AppSettings(noiseMix: {'rain': .55}));
+
+  final firstWrite = Completer<void>();
+  int writes = 0;
+
+  @override
+  Future<void> update(AppSettings Function(AppSettings) change) async {
+    if (++writes == 1) await firstWrite.future;
+    state = change(state);
+  }
 }
 
 void main() {
@@ -195,18 +211,31 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
+    var feedbackCount = 0;
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
           locale: const Locale('en'),
-          home: const Scaffold(body: SoundSheet()),
+          theme: lumenTheme(null, false, ThemeMode.light),
+          home: AppHapticsScope(
+            haptics: AppHaptics(() {
+              feedbackCount++;
+              return false;
+            }),
+            child: const Scaffold(body: SoundSheet()),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rain'));
     await tester.pumpAndSettle();
+    expect(feedbackCount, 1);
+    final rainCard = tester.widget<GlassCard>(
+      find.widgetWithText(GlassCard, 'Rain'),
+    );
+    expect(rainCard.selected, isTrue);
     await tester.tap(find.text('Save current mix'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Rainy focus');
@@ -223,6 +252,81 @@ void main() {
     await tester.tap(find.widgetWithText(InputChip, 'Rainy focus'));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).noiseMix['rain'], .55);
+    await tester.tap(find.byTooltip('Delete sound scene'));
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).soundMixPresets, isEmpty);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).soundMixPresets.single.mix, {
+      'rain': .55,
+    });
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('scene save is single-flight and keeps the name for retry', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final settings = _PendingSceneSettings();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(() => settings),
+          soundProvider.overrideWith(_SilentSounds.new),
+        ],
+        child: MaterialApp(
+          theme: lumenTheme(null, false, ThemeMode.dark),
+          home: const Scaffold(body: SoundSheet()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save current mix'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 265);
+    addTearDown(tester.view.resetViewInsets);
+    final field = find.byType(TextField);
+    // The text field counts graphemes, but saved scenes are limited by rune.
+    await tester.enterText(field, '${'雨' * 39}🌧️');
+    await tester.pump();
+    expect(find.text('Shorten the scene name.'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save scene'))
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(field, 'Rainy desk');
+    // Resizing can move the header into the scrollable part of the sheet.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 510);
+    await tester.pumpAndSettle();
+    expect(find.text('Rainy desk'), findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 265);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save scene'));
+    await tester.tap(find.text('Save scene'));
+    await tester.tap(find.text('Save scene'));
+    await tester.pump();
+    expect(settings.writes, 1);
+    expect(find.text('Saving…'), findsOneWidget);
+    expect(tester.widget<TextField>(field).enabled, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(field, findsOneWidget);
+    settings.firstWrite.completeError(StateError('Storage unavailable'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save. Try again.'), findsOneWidget);
+    expect(find.text('Rainy desk'), findsOneWidget);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save scene'));
+    await tester.pumpAndSettle();
+    expect(settings.writes, 2);
+    expect(field, findsNothing);
+    expect(find.widgetWithText(InputChip, 'Rainy desk'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

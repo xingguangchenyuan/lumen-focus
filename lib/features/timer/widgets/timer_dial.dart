@@ -7,6 +7,7 @@ import '../../../app/lumen_tokens.dart';
 import '../../../core/ui.dart';
 import '../../../data/models.dart';
 import '../providers/timer_state.dart';
+import '../timer_labels.dart';
 
 class TimerDial extends StatefulWidget {
   const TimerDial({
@@ -22,7 +23,9 @@ class TimerDial extends StatefulWidget {
     this.showSeconds = true,
     this.vibration = true,
     this.immersive = false,
+    this.overPhoto = false,
     this.onSecond,
+    this.onDoubleTap,
   });
 
   final TimerState state;
@@ -31,12 +34,14 @@ class TimerDial extends StatefulWidget {
   final ValueChanged<int> onMinutesChanged;
   final ValueChanged<TimerPhase> onPhaseChanged;
   final VoidCallback? onSecond;
+  final VoidCallback? onDoubleTap;
   final String fontStyle;
   final String focusTitle;
   final String ringStyle;
   final bool showSeconds;
   final bool vibration;
   final bool immersive;
+  final bool overPhoto;
 
   @override
   State<TimerDial> createState() => _TimerDialState();
@@ -162,6 +167,8 @@ class _TimerDialState extends State<TimerDial>
   @override
   Widget build(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final editable =
+        !widget.immersive && widget.state.status == TimerStatus.idle;
     final seconds = _previewMinutes != null
         ? _previewMinutes! * 60
         : (widget.state.remainingAt(widget.now()).inMilliseconds / 1000).ceil();
@@ -169,14 +176,25 @@ class _TimerDialState extends State<TimerDial>
     final time = widget.showSeconds
         ? '${minutes.toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}'
         : (seconds / 60).ceil().toString().padLeft(2, '0');
-    final phase = switch (widget.state.phase) {
-      TimerPhase.focus => context.l10n.tabFocus,
-      TimerPhase.shortBreak => context.l10n.copya2de87bb3b,
-      TimerPhase.longBreak => context.l10n.copyc8fd541c14,
+    final phase = widget.state.phase.label(context);
+    final title = switch (widget.state.status) {
+      TimerStatus.paused => context.l10n.copyfe050e095d,
+      TimerStatus.finished => context.t('计时结束', 'Time’s up'),
+      _ when widget.state.phase != TimerPhase.focus => context.t(
+        '放松一下',
+        'Take a breather',
+      ),
+      _ =>
+        widget.focusTitle.isEmpty
+            ? context.l10n.copy673b66adc4
+            : widget.focusTitle,
     };
     final color = widget.state.phase == TimerPhase.focus
         ? context.accent
         : context.rest;
+    final labelColor = widget.state.phase == TimerPhase.focus
+        ? context.accentText
+        : context.restText;
     final family = switch (widget.fontStyle) {
       'serif' => 'Noto Serif CJK SC',
       'newsreader' => 'Newsreader',
@@ -188,7 +206,9 @@ class _TimerDialState extends State<TimerDial>
       builder: (context, constraints) {
         final side = math.min(constraints.maxWidth, constraints.maxHeight);
         final size = Size.square(side);
-        final digits = side * (widget.showSeconds ? .245 : .32);
+        final digitOnly = widget.ringStyle == 'digits';
+        final contentWidth = side * (digitOnly || widget.immersive ? .85 : .52);
+        final digits = side * (widget.showSeconds ? .198 : .26);
         return Semantics(
           label: '$phase, ${context.l10n.copy397372f84c} $time',
           value: widget.state.status == TimerStatus.paused
@@ -219,20 +239,35 @@ class _TimerDialState extends State<TimerDial>
           child: GestureDetector(
             key: const Key('timer-dial'),
             behavior: HitTestBehavior.opaque,
-            onPanStart: widget.immersive
-                ? null
-                : (details) => _panStart(details, size),
-            onPanUpdate: widget.immersive
-                ? null
-                : (details) => _panUpdate(details, size),
-            onPanEnd: widget.immersive ? null : (_) => _panEnd(),
-            onPanCancel: () => setState(() => _previewMinutes = null),
+            onDoubleTap: widget.onDoubleTap,
+            onPanStart: editable ? (details) => _panStart(details, size) : null,
+            onPanUpdate: editable
+                ? (details) => _panUpdate(details, size)
+                : null,
+            onPanEnd: editable ? (_) => _panEnd() : null,
+            onPanCancel: editable
+                ? () => setState(() => _previewMinutes = null)
+                : null,
             child: SizedBox.square(
               dimension: side,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  if (widget.ringStyle != 'digits')
+                  if (widget.overPhoto && !digitOnly)
+                    Positioned.fill(
+                      top: 3,
+                      right: 3,
+                      bottom: 3,
+                      left: 3,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: context.lumen.glass,
+                          border: Border.all(color: context.lumen.glassBorder),
+                        ),
+                      ),
+                    ),
+                  if (!digitOnly)
                     SizedBox.square(
                       dimension: side * .60,
                       child: LumenGlass(
@@ -278,7 +313,7 @@ class _TimerDialState extends State<TimerDial>
                         ),
                       ),
                     ),
-                  if (widget.ringStyle != 'digits')
+                  if (!digitOnly)
                     Positioned.fill(
                       child: RepaintBoundary(
                         child: CustomPaint(
@@ -287,6 +322,7 @@ class _TimerDialState extends State<TimerDial>
                             frame: _frame,
                             accent: color,
                             foreground: context.fg,
+                            numeralColor: context.muted,
                             thick: widget.ringStyle == 'thick',
                             editing: _previewMinutes != null,
                           ),
@@ -296,100 +332,118 @@ class _TimerDialState extends State<TimerDial>
                   ExcludeSemantics(
                     child: SizedBox.square(
                       key: const ValueKey('timer-dial-center-content'),
-                      dimension: side * .52,
+                      dimension: contentWidth,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (!widget.immersive) ...[
-                              Text(
-                                widget.state.status == TimerStatus.paused
-                                    ? context.l10n.copyfe050e095d
-                                    : widget.focusTitle.isEmpty
-                                    ? context.l10n.copy673b66adc4
-                                    : widget.focusTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleSmall!
-                                    .copyWith(
-                                      color: context.muted,
-                                      fontSize: (side * .044).clamp(12, 16),
-                                      fontWeight: FontWeight.w400,
-                                      fontFamily: 'LumenSerif',
-                                      fontFamilyFallback: const [
-                                        'Noto Serif CJK SC',
-                                        'Noto Serif SC',
-                                        'Source Han Serif SC',
-                                        'SimSun',
-                                        'serif',
+                        child: _digitBackdrop(
+                          context,
+                          side,
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!widget.immersive) ...[
+                                SizedBox(
+                                  width: side * (digitOnly ? .70 : .48),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      title,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall!
+                                          .copyWith(
+                                            color: context.muted,
+                                            fontSize: (side * .044).clamp(
+                                              12,
+                                              16,
+                                            ),
+                                            fontWeight: FontWeight.w400,
+                                            fontFamily: 'LumenSerif',
+                                            fontFamilyFallback: const [
+                                              'Noto Serif CJK SC',
+                                              'Noto Serif SC',
+                                              'Source Han Serif SC',
+                                              'SimSun',
+                                              'serif',
+                                            ],
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(height: side * .025),
+                              ],
+                              SizedBox(
+                                width: contentWidth,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: _ClockDigits(
+                                    value: time,
+                                    style: TextStyle(
+                                      fontFamily: family,
+                                      fontSize: widget.immersive
+                                          ? digits * 1.65
+                                          : digits,
+                                      fontWeight: FontWeight.w300,
+                                      height: 1,
+                                      letterSpacing: widget.fontStyle == 'mono'
+                                          ? -5
+                                          : -1,
+                                      color: context.fg,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
                                       ],
                                     ),
-                              ),
-                              const SizedBox(height: 13),
-                            ],
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 34,
-                              ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: _ClockDigits(
-                                  value: time,
-                                  style: TextStyle(
-                                    fontFamily: family,
-                                    fontSize: digits,
-                                    fontWeight: FontWeight.w300,
-                                    height: 1,
-                                    letterSpacing: widget.fontStyle == 'mono'
-                                        ? -5
-                                        : -1,
-                                    color: context.fg,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                                    animate: !reducedMotion,
+                                    flip: widget.ringStyle == 'flip',
                                   ),
-                                  animate: !reducedMotion,
-                                  flip: widget.ringStyle == 'flip',
                                 ),
                               ),
-                            ),
-                            if (!widget.immersive) ...[
-                              const SizedBox(height: 16),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 5,
-                                    height: 5,
-                                    decoration: BoxDecoration(
-                                      color: color,
-                                      shape: BoxShape.circle,
+                              if (!widget.immersive) ...[
+                                SizedBox(height: side * .03),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 5,
+                                      height: 5,
+                                      decoration: BoxDecoration(
+                                        color: color,
+                                        shape: BoxShape.circle,
+                                      ),
                                     ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      phase,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall!
+                                          .copyWith(
+                                            color: context.muted,
+                                            fontSize: (side * .044).clamp(
+                                              12,
+                                              14,
+                                            ),
+                                            letterSpacing: 2,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              if (_previewMinutes != null) ...[
+                                const SizedBox(height: 12),
+                                Text(
+                                  context.l10n.copycaf083fe67,
+                                  style: TextStyle(
+                                    color: labelColor,
+                                    fontSize: 11,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    phase,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall!
-                                        .copyWith(
-                                          color: context.muted,
-                                          fontSize: (side * .044).clamp(12, 14),
-                                          letterSpacing: 2,
-                                        ),
-                                  ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ],
-                            if (_previewMinutes != null) ...[
-                              const SizedBox(height: 12),
-                              Text(
-                                context.l10n.copycaf083fe67,
-                                style: TextStyle(color: color, fontSize: 11),
-                              ),
-                            ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -400,6 +454,21 @@ class _TimerDialState extends State<TimerDial>
           ),
         );
       },
+    );
+  }
+
+  Widget _digitBackdrop(BuildContext context, double side, Widget child) {
+    if (!widget.overPhoto || widget.ringStyle != 'digits') return child;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: side * .055,
+        vertical: side * .045,
+      ),
+      decoration: BoxDecoration(
+        color: context.lumen.glass,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: child,
     );
   }
 }
@@ -535,6 +604,7 @@ class WatchDialPainter extends CustomPainter {
     required this.frame,
     required this.accent,
     required this.foreground,
+    required this.numeralColor,
     this.thick = false,
     this.editing = false,
   }) : super(repaint: frame);
@@ -543,6 +613,7 @@ class WatchDialPainter extends CustomPainter {
   final ValueNotifier<DateTime> frame;
   final Color accent;
   final Color foreground;
+  final Color numeralColor;
   final bool thick;
   final bool editing;
 
@@ -588,14 +659,15 @@ class WatchDialPainter extends CustomPainter {
       );
       canvas.drawCircle(endpoint, 4, Paint()..color = accent);
     }
+    if (size.shortestSide < 270) return;
     for (final entry in {0: '00', 15: '15', 30: '30', 45: '45'}.entries) {
       final angle = entry.key * math.pi * 2 / 60 - math.pi / 2;
       final text = TextPainter(
         text: TextSpan(
           text: entry.value,
           style: TextStyle(
-            color: foreground.withValues(alpha: .36),
-            fontSize: 9,
+            color: numeralColor,
+            fontSize: 10,
             fontFamily: 'LumenDial',
             letterSpacing: 1.2,
           ),
@@ -609,6 +681,7 @@ class WatchDialPainter extends CustomPainter {
             math.sin(angle) * (radius - 21),
           );
       text.paint(canvas, position - Offset(text.width / 2, text.height / 2));
+      text.dispose();
     }
   }
 
@@ -617,6 +690,7 @@ class WatchDialPainter extends CustomPainter {
       oldDelegate.state != state ||
       oldDelegate.accent != accent ||
       oldDelegate.foreground != foreground ||
+      oldDelegate.numeralColor != numeralColor ||
       oldDelegate.thick != thick ||
       oldDelegate.editing != editing;
 }

@@ -7,6 +7,7 @@ import 'package:prism_ui/navigation_dock.dart';
 import '../core/ui.dart';
 import '../core/lumen_icons.dart';
 import 'lumen_tokens.dart';
+import 'settings.dart';
 import '../data/models.dart';
 import '../features/goals/widgets/goal_celebration_host.dart';
 import '../features/timer/providers/timer_provider.dart';
@@ -81,6 +82,13 @@ class _LumenShellState extends ConsumerState<LumenShell> {
     );
     final navigation = widget.navigation;
     final atFocus = navigation.currentIndex == 0;
+    final overPhoto =
+        atFocus &&
+        ref.watch(
+          settingsProvider.select(
+            (s) => s.showsPhoto(isBreak: timer.phase != TimerPhase.focus),
+          ),
+        );
     final immersive = atFocus && timer.immersive;
     final active =
         timer.status == TimerStatus.running ||
@@ -133,7 +141,10 @@ class _LumenShellState extends ConsumerState<LumenShell> {
                       alignment: Alignment.topCenter,
                       child: hideNav
                           ? const SizedBox(width: double.infinity)
-                          : _NavigationCapsule(navigation: navigation),
+                          : _NavigationCapsule(
+                              navigation: navigation,
+                              overPhoto: overPhoto,
+                            ),
                     ),
                   ),
                 ),
@@ -147,9 +158,10 @@ class _LumenShellState extends ConsumerState<LumenShell> {
 }
 
 class _NavigationCapsule extends StatelessWidget {
-  const _NavigationCapsule({required this.navigation});
+  const _NavigationCapsule({required this.navigation, required this.overPhoto});
 
   final StatefulNavigationShell navigation;
+  final bool overPhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +170,7 @@ class _NavigationCapsule extends StatelessWidget {
       top: false,
       bottom: false,
       child: NavigationDock(
+        glassTint: overPhoto ? context.lumen.glass : null,
         destinations: [
           NavigationDockDestination(
             icon: LumenIcons.timer,

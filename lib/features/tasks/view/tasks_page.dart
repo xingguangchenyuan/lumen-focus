@@ -129,26 +129,70 @@ class _TasksPageState extends ConsumerState<TasksPage> {
             .firstOrNull
             ?.target ??
         8;
+    final pagePadding = LumenLayout.pagePadding(context);
+    final cardInsets = pagePadding.copyWith(
+      top: 0,
+      bottom: LumenLayout.cardGap,
+    );
+    final titleInsets = pagePadding.copyWith(
+      top: 0,
+      bottom: LumenLayout.titleGap,
+    );
+    final hasMoreHistory = history && shown.length < filtered.length;
+    final showProjectFilters = projects.isNotEmpty || _projectFilter != null;
+    final dateStrip = _DateStrip(
+      selectedDay: _selectedDay,
+      onChanged: (day) => _changeView(() => _selectedDay = day),
+    );
+    final todaySummary = _TodayLoadSummary(
+      openTasks: todayTasks.length,
+      estimatedPomodoros: estimatedPomodoros,
+      completedPomodoros: completedToday,
+      dailyTarget: dailyTarget,
+    );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: _selecting ? null : _buildAddButton(context),
-      bottomNavigationBar: _selecting
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Align(
-                heightFactor: 1,
-                child: _buildBulkActions(projects, selected, allTasks, shown),
-              ),
-            )
-          : null,
+      bottomNavigationBar: SafeArea(
+        top: false,
+        bottom: false,
+        child: Padding(
+          padding: pagePadding.copyWith(
+            top: LumenLayout.titleGap,
+            bottom: LumenLayout.titleGap,
+          ),
+          child: _selecting
+              ? Align(
+                  heightFactor: 1,
+                  child: _buildBulkActions(projects, selected, allTasks, shown),
+                )
+              : Row(
+                  spacing: LumenLayout.cardGap,
+                  children: [
+                    Expanded(
+                      child: shown.isEmpty
+                          ? const SizedBox.shrink()
+                          : _TaskHint(
+                              icon: Icons.swipe_rounded,
+                              text: _searching || history
+                                  ? context.l10n.taskBrowseHint
+                                  : context.l10n.taskReorderHint,
+                            ),
+                    ),
+                    _buildAddButton(context),
+                  ],
+                ),
+        ),
+      ),
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+              padding: pagePadding.copyWith(
+                bottom: _selecting ? LumenLayout.titleGap : 0,
+              ),
               sliver: SliverToBoxAdapter(
                 child: _selecting
                     ? Row(
@@ -175,9 +219,8 @@ class _TasksPageState extends ConsumerState<TasksPage> {
                         openCount: openCount,
                         completedCount: completedCount,
                         title: pageTitle,
-                        onProjectAction: () => _showProjects(projects),
+                        onProjectAction: _showProjects,
                         searching: _searchOpen,
-                        selecting: _selecting,
                         onSearch: _organizing
                             ? null
                             : () => _changeView(() {
@@ -195,29 +238,36 @@ class _TasksPageState extends ConsumerState<TasksPage> {
             ),
             if (!_selecting && !_searchOpen && !history)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+                padding: cardInsets,
                 sliver: SliverToBoxAdapter(
-                  child: _DateStrip(
-                    selectedDay: _selectedDay,
-                    onChanged: (day) => _changeView(() => _selectedDay = day),
-                  ),
-                ),
-              ),
-            if (showTodayOverview)
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-                sliver: SliverToBoxAdapter(
-                  child: _TodayLoadSummary(
-                    openTasks: todayTasks.length,
-                    estimatedPomodoros: estimatedPomodoros,
-                    completedPomodoros: completedToday,
-                    dailyTarget: dailyTarget,
-                  ),
+                  child: !showTodayOverview
+                      ? dateStrip
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            if (constraints.maxWidth >= 680) {
+                              return IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  spacing: LumenLayout.cardGap,
+                                  children: [
+                                    Expanded(child: dateStrip),
+                                    Expanded(child: todaySummary),
+                                  ],
+                                ),
+                              );
+                            }
+                            return Column(
+                              spacing: LumenLayout.cardGap,
+                              children: [dateStrip, todaySummary],
+                            );
+                          },
+                        ),
                 ),
               ),
             if (!_selecting && !_searchOpen)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(22, 4, 22, 7),
+                padding: titleInsets,
                 sliver: SliverToBoxAdapter(
                   child: _BucketSelector(
                     value: _bucket,
@@ -225,9 +275,9 @@ class _TasksPageState extends ConsumerState<TasksPage> {
                   ),
                 ),
               ),
-            if (!_selecting)
+            if (!_selecting && showProjectFilters)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 2, 18, 6),
+                padding: cardInsets,
                 sliver: SliverToBoxAdapter(
                   child: _ProjectFilters(
                     projects: projects,
@@ -236,16 +286,16 @@ class _TasksPageState extends ConsumerState<TasksPage> {
                   ),
                 ),
               ),
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_searchOpen && !_selecting)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: TextField(
+            if (_searchOpen)
+              SliverPadding(
+                padding: cardInsets,
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: LumenLayout.titleGap,
+                    children: [
+                      if (!_selecting)
+                        TextField(
                           key: const ValueKey('task-search-field'),
                           controller: _search,
                           autofocus: true,
@@ -265,28 +315,28 @@ class _TasksPageState extends ConsumerState<TasksPage> {
                                   ),
                           ),
                         ),
-                      ),
-                    if (_searching)
-                      Text(
-                        context.l10n.taskSearchScope(filtered.length),
-                        style: TextStyle(color: context.muted, fontSize: 12),
-                      ),
-                  ],
+                      if (_searching)
+                        Text(
+                          context.l10n.taskSearchScope(filtered.length),
+                          style: TextStyle(color: context.muted, fontSize: 12),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 7, 22, 8),
-              sliver: SliverToBoxAdapter(
-                child: _ListCaption(
-                  bucket: _bucket,
-                  selectedDay: _selectedDay,
-                  count: filtered.length,
-                  searching: _searching,
-                  selecting: _selecting,
+            if (!showTodayOverview)
+              SliverPadding(
+                padding: titleInsets,
+                sliver: SliverToBoxAdapter(
+                  child: _ListCaption(
+                    bucket: _bucket,
+                    selectedDay: _selectedDay,
+                    count: filtered.length,
+                    searching: _searching,
+                    selecting: _selecting,
+                  ),
                 ),
               ),
-            ),
             if (tasksValue.isLoading && allTasks.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
@@ -319,7 +369,10 @@ class _TasksPageState extends ConsumerState<TasksPage> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 110),
+                padding: pagePadding.copyWith(
+                  top: 0,
+                  bottom: hasMoreHistory ? 0 : pagePadding.bottom,
+                ),
                 sliver: SliverReorderableList(
                   itemCount: shown.length,
                   onReorderItem: (oldIndex, newIndex) {
@@ -338,9 +391,9 @@ class _TasksPageState extends ConsumerState<TasksPage> {
                   ),
                 ),
               ),
-            if (history && shown.length < filtered.length)
+            if (hasMoreHistory)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(22, 0, 22, 130),
+                padding: pagePadding.copyWith(top: 0),
                 sliver: SliverToBoxAdapter(
                   child: TextButton.icon(
                     key: const ValueKey('task-history-more'),
@@ -378,14 +431,19 @@ class _TasksPageState extends ConsumerState<TasksPage> {
         (index == 0 || taskCompletionMonth(shown[index - 1]) != month);
     return Padding(
       key: ValueKey(task.id),
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: LumenLayout.rowGap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (monthStart)
             Padding(
               key: ValueKey('task-archive-$month'),
-              padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
+              padding: EdgeInsets.only(
+                top: index == 0
+                    ? 0
+                    : LumenLayout.sectionGap - LumenLayout.rowGap,
+                bottom: LumenLayout.titleGap,
+              ),
               child: Text(
                 task.completedAt == null
                     ? context.l10n.taskHistoryUnknown
@@ -426,17 +484,16 @@ class _TasksPageState extends ConsumerState<TasksPage> {
             dragHandle: canReorder
                 ? ReorderableDragStartListener(
                     index: index,
-                    child: SizedBox(
-                      width: 40,
-                      height: 40,
+                    child: SizedBox.square(
+                      dimension: 48,
                       child: Icon(
                         Icons.drag_indicator_rounded,
                         size: 20,
-                        color: context.muted.withValues(alpha: .48),
+                        color: context.muted,
                       ),
                     ),
                   )
-                : const SizedBox(width: 40, height: 40),
+                : null,
           ),
         ],
       ),
@@ -519,6 +576,9 @@ class _TasksPageState extends ConsumerState<TasksPage> {
   ) async {
     final ids = selected.map((task) => task.id).toSet();
     final hierarchy = TaskHierarchy(allTasks);
+    final currentProjects = selected.map(hierarchy.projectIdOf).toSet();
+    bool isCurrent(String? id) =>
+        currentProjects.length == 1 && currentProjects.contains(id);
     final affected = {
       for (final id in ids) ...hierarchy.subtreeOf(id).map((task) => task.id),
     };
@@ -533,26 +593,24 @@ class _TasksPageState extends ConsumerState<TasksPage> {
             shrinkWrap: true,
             padding: const EdgeInsets.all(22),
             children: [
-              Text(
-                context.l10n.taskMoveProject,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              LumenSheetHeader(title: context.l10n.taskMoveProject),
               const SizedBox(height: 8),
               Text(
                 context.l10n.taskMoveProjectHelp(affected.length),
                 style: TextStyle(color: context.muted),
               ),
               const SizedBox(height: 12),
-              ListTile(
-                key: const ValueKey('task-bulk-no-project'),
-                title: Text(context.l10n.taskNoProject),
-                onTap: () => Navigator.pop(context, (projectId: null)),
-              ),
-              for (final project in projects)
+              for (final project in <FocusProject?>[null, ...projects])
                 ListTile(
-                  key: ValueKey('task-bulk-project-${project.id}'),
-                  title: Text(project.name),
-                  onTap: () => Navigator.pop(context, (projectId: project.id)),
+                  key: project == null
+                      ? const ValueKey('task-bulk-no-project')
+                      : ValueKey('task-bulk-project-${project.id}'),
+                  title: Text(project?.name ?? context.l10n.taskNoProject),
+                  selected: isCurrent(project?.id),
+                  trailing: isCurrent(project?.id)
+                      ? const Icon(Icons.check_rounded)
+                      : null,
+                  onTap: () => Navigator.pop(context, (projectId: project?.id)),
                 ),
             ],
           ),
@@ -579,10 +637,7 @@ class _TasksPageState extends ConsumerState<TasksPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                context.l10n.taskChangeDate,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              LumenSheetHeader(title: context.l10n.taskChangeDate),
               const SizedBox(height: 8),
               Text(
                 context.l10n.taskChangeDateHelp,
@@ -956,25 +1011,31 @@ class _TasksPageState extends ConsumerState<TasksPage> {
     );
   }
 
-  Future<void> _showProjects(List<FocusProject> projects) async {
+  Future<void> _showProjects() async {
     await showGlassSheet<void>(
       context,
-      builder: (context) => _ProjectsSheet(projects: projects),
+      builder: (context) => const _ProjectsSheet(),
     );
+    if (!mounted || _projectFilter == null) return;
+    final projects = ref.read(projectsProvider).asData?.value;
+    if (projects != null && projects.every((p) => p.id != _projectFilter)) {
+      _changeView(() => _projectFilter = null);
+    }
   }
 
-  Widget _buildAddButton(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 16, right: 4),
-    child: FloatingActionButton.extended(
-      onPressed: () => _openEditor(
-        projects: ref.read(projectsProvider).value ?? const <FocusProject>[],
-      ),
-      icon: const Icon(Icons.add_rounded),
-      label: Text(context.l10n.copy1466170a64),
-      backgroundColor: context.accent,
-      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-      elevation: 2,
+  Widget _buildAddButton(BuildContext context) => FloatingActionButton.extended(
+    isExtended:
+        MediaQuery.sizeOf(context).width >= 360 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 21,
+    onPressed: () => _openEditor(
+      projects: ref.read(projectsProvider).value ?? const <FocusProject>[],
     ),
+    icon: const Icon(Icons.add_rounded),
+    label: Text(context.l10n.copy1466170a64),
+    tooltip: context.l10n.copy1466170a64,
+    backgroundColor: context.accent,
+    foregroundColor: Theme.of(context).colorScheme.onPrimary,
+    elevation: 2,
   );
 
   FocusProject? _projectFor(
@@ -999,10 +1060,9 @@ class _PageHeading extends StatelessWidget {
     required this.onSearch,
     required this.onSelect,
     required this.searching,
-    required this.selecting,
   });
 
-  final bool searching, selecting;
+  final bool searching;
   final VoidCallback? onSearch, onSelect;
   final int openCount;
   final int completedCount;
@@ -1010,115 +1070,70 @@ class _PageHeading extends StatelessWidget {
   final VoidCallback onProjectAction;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: SizedBox(
-              height: 44,
-              child: FittedBox(
-                alignment: Alignment.centerLeft,
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  title.isEmpty || title == defaultTaskTitle
-                      ? context.t('光阴之外，宇宙之中', 'Beyond time · in stars')
-                      : title,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    color: context.fg,
-                    fontFamily: 'LumenSerif',
-                    fontFamilyFallback: const [
-                      'Noto Serif CJK SC',
-                      'Noto Serif SC',
-                      'Source Han Serif SC',
-                      'SimSun',
-                      'serif',
-                    ],
-                    fontSize: 31,
-                    height: 1.12,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -0.65,
-                  ),
-                ),
-              ),
-            ),
+  Widget build(BuildContext context) => LumenPageHeader(
+    title: title.isEmpty || title == defaultTaskTitle
+        ? context.t(defaultTaskTitle, defaultTaskTitleEnglish)
+        : title,
+    subtitle: context.l10n.message446ea1de(
+      openCount.toString(),
+      completedCount.toString(),
+    ),
+    actions: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          key: const ValueKey('task-search-toggle'),
+          tooltip: context.l10n.taskSearchAction,
+          onPressed: onSearch,
+          icon: Icon(
+            searching ? Icons.search_off_rounded : Icons.search_rounded,
           ),
-          const SizedBox(width: 4),
-          IconButton(
-            key: const ValueKey('task-search-toggle'),
-            tooltip: context.l10n.taskSearchAction,
-            onPressed: onSearch,
-            icon: Icon(
-              searching ? Icons.search_off_rounded : Icons.search_rounded,
-            ),
-            style: IconButton.styleFrom(
-              foregroundColor: context.muted,
-              minimumSize: const Size(48, 48),
-            ),
+          style: IconButton.styleFrom(
+            foregroundColor: context.muted,
+            minimumSize: const Size(48, 48),
           ),
-          PopupMenuButton<String>(
-            key: const ValueKey('task-bulk-toggle'),
-            tooltip: context.l10n.taskBulkAction,
-            onSelected: (action) {
-              if (action == 'projects') {
-                onProjectAction();
-              } else if (action == 'selection') {
-                onSelect?.call();
-              }
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'projects',
-                child: Row(
-                  children: [
-                    const Icon(Icons.folder_open_rounded, size: 19),
-                    const SizedBox(width: 10),
-                    Flexible(child: Text(context.l10n.copy2add18dfdb)),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'selection',
-                enabled: onSelect != null,
-                child: Row(
-                  children: [
-                    Icon(
-                      selecting ? Icons.close_rounded : Icons.checklist_rounded,
-                      size: 19,
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        selecting
-                            ? context.l10n.copyd94a8eaf28
-                            : context.l10n.taskBulkAction,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            icon: const Icon(Icons.more_horiz_rounded),
-            style: IconButton.styleFrom(
-              foregroundColor: context.muted,
-              minimumSize: const Size(48, 48),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 4),
-      Text(
-        context.l10n.message446ea1de(
-          openCount.toString(),
-          completedCount.toString(),
         ),
-        style: TextStyle(color: context.muted, fontSize: 12),
-      ),
-    ],
+        PopupMenuButton<String>(
+          key: const ValueKey('task-bulk-toggle'),
+          tooltip: context.l10n.taskBulkAction,
+          onSelected: (action) {
+            if (action == 'projects') {
+              onProjectAction();
+            } else if (action == 'selection') {
+              onSelect?.call();
+            }
+          },
+          itemBuilder: (context) => [
+            PopupMenuItem(
+              value: 'projects',
+              child: Row(
+                children: [
+                  const Icon(Icons.folder_open_rounded, size: 19),
+                  const SizedBox(width: 10),
+                  Flexible(child: Text(context.l10n.copy2add18dfdb)),
+                ],
+              ),
+            ),
+            PopupMenuItem(
+              value: 'selection',
+              enabled: onSelect != null,
+              child: Row(
+                children: [
+                  const Icon(Icons.checklist_rounded, size: 19),
+                  const SizedBox(width: 10),
+                  Flexible(child: Text(context.l10n.taskBulkAction)),
+                ],
+              ),
+            ),
+          ],
+          icon: const Icon(Icons.more_horiz_rounded),
+          style: IconButton.styleFrom(
+            foregroundColor: context.muted,
+            minimumSize: const Size(48, 48),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -1142,45 +1157,61 @@ class _TodayLoadSummary extends StatelessWidget {
         : (completedPomodoros / dailyTarget).clamp(0.0, 1.0);
     return GlassCard(
       key: const ValueKey('today-load-summary'),
-      padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
-      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(
+        horizontal: LumenLayout.cardPadding,
+        vertical: LumenLayout.cardGap,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: LumenLayout.titleGap,
+            runSpacing: LumenLayout.subtitleGap,
             children: [
-              Icon(Icons.wb_sunny_outlined, size: 17, color: context.accent),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  context.t('今日一览', 'Today at a glance'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.fg,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: LumenLayout.titleGap,
+                children: [
+                  Icon(
+                    Icons.wb_sunny_outlined,
+                    size: 17,
+                    color: context.accentText,
                   ),
-                ),
+                  Flexible(
+                    child: Text(
+                      context.t('今日一览', 'Today at a glance'),
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Text(
-                context.t('今日目标', 'Daily goal'),
-                style: TextStyle(color: context.muted, fontSize: 10),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                '$completedPomodoros / $dailyTarget',
-                key: const ValueKey('today-load-goal'),
-                style: TextStyle(
-                  color: context.fg,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: LumenLayout.subtitleGap,
+                children: [
+                  Flexible(
+                    child: Text(
+                      context.t('今日目标', 'Daily goal'),
+                      style: TextStyle(color: context.muted, fontSize: 11),
+                    ),
+                  ),
+                  Text(
+                    '$completedPomodoros / $dailyTarget',
+                    key: const ValueKey('today-load-goal'),
+                    style: TextStyle(
+                      color: context.fg,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: LumenLayout.titleGap),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
@@ -1190,7 +1221,7 @@ class _TodayLoadSummary extends StatelessWidget {
               valueColor: AlwaysStoppedAnimation(context.accent),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: LumenLayout.cardGap),
           Row(
             children: [
               Expanded(
@@ -1250,12 +1281,13 @@ class _TodayLoadMetric extends StatelessWidget {
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
-      const SizedBox(height: 3),
-      Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: context.muted, fontSize: 10),
+      const SizedBox(height: LumenLayout.subtitleGap),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          style: TextStyle(color: context.muted, fontSize: 11),
+        ),
       ),
     ],
   );
@@ -1288,10 +1320,8 @@ class _DateStrip extends StatelessWidget {
       'EEE',
       Localizations.localeOf(context).languageCode,
     );
-    return GlassCard(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
-      borderRadius: 18,
-      opacity: 1,
+    return GlassCard.compact(
+      padding: const EdgeInsets.all(6),
       child: Row(
         children: List.generate(7, (index) {
           final day = monday.add(Duration(days: index));
@@ -1310,45 +1340,49 @@ class _DateStrip extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
                   decoration: BoxDecoration(
                     color: selected ? context.accent : Colors.transparent,
                     borderRadius: BorderRadius.circular(13),
                     border: isToday && !selected
-                        ? Border.all(
-                            color: context.accent.withValues(alpha: 0.45),
-                          )
+                        ? Border.all(color: context.accentText)
                         : null,
                   ),
                   child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        format.format(day).toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 9,
-                          letterSpacing: 0.5,
-                          fontWeight: FontWeight.w700,
-                          color: selected
-                              ? Theme.of(context).colorScheme.onPrimary
-                                    .withValues(alpha: 0.72)
-                              : context.muted,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          format.format(day).toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 0.5,
+                            fontWeight: FontWeight.w700,
+                            color: selected
+                                ? Theme.of(context).colorScheme.onPrimary
+                                : context.muted,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${day.day}',
-                        style: TextStyle(
-                          fontSize: 17,
-                          height: 1,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: selected
-                              ? Theme.of(context).colorScheme.onPrimary
-                              : context.fg,
+                      const SizedBox(height: LumenLayout.subtitleGap),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${day.day}',
+                          style: TextStyle(
+                            fontSize: 17,
+                            height: 1,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: selected
+                                ? Theme.of(context).colorScheme.onPrimary
+                                : context.fg,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: LumenLayout.subtitleGap),
                       Container(
                         width: 4,
                         height: 4,
@@ -1357,7 +1391,7 @@ class _DateStrip extends StatelessWidget {
                           color: isToday
                               ? (selected
                                     ? Theme.of(context).colorScheme.onPrimary
-                                    : context.accent)
+                                    : context.accentText)
                               : Colors.transparent,
                         ),
                       ),
@@ -1391,18 +1425,14 @@ class _BucketSelector extends StatelessWidget {
         for (final option in options)
           ButtonSegment(
             value: option.$1,
-            label: Text(
-              context.t(option.$2, option.$3),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(context.t(option.$2, option.$3), maxLines: 1),
             ),
           ),
       ],
       value: value,
       onChanged: onChanged,
-      selectedForegroundColor: context.fg,
-      foregroundColor: context.muted,
-      indicatorColor: Theme.of(context).colorScheme.surface,
     );
   }
 }
@@ -1420,7 +1450,7 @@ class _ProjectFilters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 38,
+    height: 48,
     child: ListView(
       scrollDirection: Axis.horizontal,
       children: [
@@ -1435,7 +1465,7 @@ class _ProjectFilters extends StatelessWidget {
             child: _FilterPill(
               label: project.name,
               selected: selectedId == project.id,
-              color: Color(project.color),
+              color: _projectIconColor(context, project.color),
               icon: _projectIcon(project.icon),
               onTap: () => onChanged(project.id),
             ),
@@ -1462,25 +1492,16 @@ class _FilterPill extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => ChoiceChip(
-    label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-    avatar: icon == null
-        ? null
-        : Icon(icon, size: 15, color: color ?? context.accent),
-    selected: selected,
-    onSelected: (_) => onTap(),
-    visualDensity: VisualDensity.compact,
-    side: BorderSide(
-      color: selected
-          ? context.accent.withValues(alpha: 0.28)
-          : context.fg.withValues(alpha: 0.10),
-    ),
-    backgroundColor: context.fg.withValues(alpha: 0.035),
-    selectedColor: context.accent.withValues(alpha: 0.13),
-    labelStyle: TextStyle(
-      color: selected ? context.fg : context.muted,
-      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-      fontSize: 11,
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 2),
+    child: ChoiceChip(
+      tooltip: label,
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      avatar: icon == null || selected
+          ? null
+          : Icon(icon, size: 16, color: color),
+      selected: selected,
+      onSelected: (_) => onTap(),
     ),
   );
 }
@@ -1513,47 +1534,57 @@ class _ListCaption extends StatelessWidget {
             TaskBucket.planned => context.l10n.copy366fee6657,
             TaskBucket.completed => context.l10n.copy58782c566c,
           };
-    return Row(
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: LumenLayout.titleGap,
+      runSpacing: LumenLayout.subtitleGap,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: context.fg,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: LumenLayout.titleGap,
+          children: [
+            Flexible(
+              child: Text(title, style: LumenLayout.sectionTitle(context)),
+            ),
+            Text(
+              '$count',
+              style: TextStyle(color: context.muted, fontSize: 12),
+            ),
+          ],
         ),
-        const SizedBox(width: 8),
-        Text('$count', style: TextStyle(color: context.muted, fontSize: 12)),
-        Expanded(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Icon(
-                selecting ? Icons.checklist_rounded : Icons.swipe_rounded,
-                size: 15,
-                color: context.muted.withValues(alpha: 0.7),
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  selecting
-                      ? context.l10n.taskSelectionHint
-                      : (searching || bucket == TaskBucket.completed)
-                      ? context.l10n.taskBrowseHint
-                      : context.l10n.taskReorderHint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(color: context.muted, fontSize: 10),
-                ),
-              ),
-            ],
+        if (selecting)
+          _TaskHint(
+            icon: Icons.checklist_rounded,
+            text: context.l10n.taskSelectionHint,
           ),
-        ),
       ],
     );
   }
+}
+
+class _TaskHint extends StatelessWidget {
+  const _TaskHint({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: LumenLayout.subtitleGap,
+    children: [
+      Icon(icon, size: 15, color: context.muted),
+      Flexible(
+        child: Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: context.muted, fontSize: 11),
+        ),
+      ),
+    ],
+  );
 }
 
 class _TaskSwipeCard extends StatelessWidget {
@@ -1590,14 +1621,11 @@ class _TaskSwipeCard extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onStart;
   final VoidCallback onAddSubtask;
-  final Widget dragHandle;
+  final Widget? dragHandle;
 
   @override
   Widget build(BuildContext context) {
-    final due = task.dueAt;
-    final isOverdue =
-        due != null && due.isBefore(DateTime.now()) && !task.isCompleted;
-    final priorityColor = _priorityColor(task.priority, context);
+    final radius = BorderRadius.circular(LumenLayout.compactRadius);
     return Slidable(
       key: ValueKey('slide-${task.id}'),
       enabled: !selectionMode,
@@ -1613,7 +1641,7 @@ class _TaskSwipeCard extends StatelessWidget {
             label: task.isCompleted
                 ? context.l10n.copy9f89b87f97
                 : context.l10n.copy23c91b78cd,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: radius,
           ),
         ],
       ),
@@ -1627,7 +1655,7 @@ class _TaskSwipeCard extends StatelessWidget {
             foregroundColor: Theme.of(context).colorScheme.surface,
             icon: Icons.edit_rounded,
             label: context.l10n.copyed035142dc,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: radius,
           ),
           SlidableAction(
             onPressed: isChanging ? null : (_) => onDelete(),
@@ -1635,335 +1663,350 @@ class _TaskSwipeCard extends StatelessWidget {
             foregroundColor: Theme.of(context).colorScheme.onError,
             icon: Icons.delete_outline_rounded,
             label: context.l10n.copy6cba6a2c08,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: radius,
           ),
         ],
       ),
-      child: GlassCard(
+      child: GlassCard.compact(
         padding: EdgeInsets.zero,
-        borderRadius: 18,
-        opacity: 1,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: isChanging ? null : onEdit,
-            onLongPress: isChanging ? null : onLongPress,
+        selected: selectionMode && selected,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: isChanging ? null : onEdit,
+          onLongPress: isChanging ? null : onLongPress,
+          child: LayoutBuilder(builder: _buildRow),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRow(BuildContext context, BoxConstraints constraints) {
+    final actionAxis = constraints.maxWidth >= 480
+        ? Axis.horizontal
+        : Axis.vertical;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: depth.clamp(0, 3) * LumenLayout.titleGap,
+        end: selectionMode ? LumenLayout.cardGap : LumenLayout.subtitleGap,
+      ),
+      child: Row(
+        children: [
+          _buildToggle(context),
+          Expanded(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                (12 + (depth.clamp(0, 3) * 12)).toDouble(),
-                10,
-                12,
-                10,
+              padding: const EdgeInsets.symmetric(
+                vertical: LumenLayout.cardGap,
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  GestureDetector(
-                    key: ValueKey('task-toggle-${task.id}'),
-                    onTap: isChanging ? null : onCircleTap,
-                    child: Semantics(
-                      button: true,
-                      enabled: !isChanging,
-                      checked: selectionMode ? selected : task.isCompleted,
-                      label: selectionMode
-                          ? context.l10n.taskSelectTask(task.title)
-                          : (selectionMode ? selected : task.isCompleted)
-                          ? context.l10n.copy7cfc7a384d
-                          : context.l10n.copyfd4448459f,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: (selectionMode ? selected : task.isCompleted)
-                              ? context.accent
-                              : Colors.transparent,
-                          border: Border.all(
-                            color: (selectionMode ? selected : task.isCompleted)
-                                ? context.accent
-                                : context.muted.withValues(alpha: 0.6),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: (selectionMode ? selected : task.isCompleted)
-                            ? Icon(
-                                Icons.check_rounded,
-                                size: 16,
-                                color: Theme.of(context).colorScheme.onPrimary,
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (parentTitle != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: Text(
-                              '${context.l10n.copy84ac0713a7} $parentTitle',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: context.muted,
-                                fontSize: 9,
-                              ),
-                            ),
-                          ),
-                        Row(
-                          children: [
-                            if (task.priority != TaskPriority.none)
-                              Container(
-                                width: 3,
-                                height: 16,
-                                margin: const EdgeInsets.only(right: 7),
-                                decoration: BoxDecoration(
-                                  color: priorityColor,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                            Expanded(
-                              child: Text(
-                                task.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: task.isCompleted
-                                      ? context.muted
-                                      : context.fg,
-                                  fontSize: 14,
-                                  height: 1.22,
-                                  fontWeight: FontWeight.w600,
-                                  decoration: task.isCompleted
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                  decorationColor: context.muted,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 7),
-                        Wrap(
-                          spacing: 9,
-                          runSpacing: 5,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            if (project != null)
-                              _MetaLabel(
-                                icon: _projectIcon(project!.icon),
-                                label: project!.name,
-                                color: Color(project!.color),
-                              ),
-                            if (due != null)
-                              _MetaLabel(
-                                icon: isOverdue
-                                    ? Icons.warning_amber_rounded
-                                    : Icons.event_outlined,
-                                label: DateFormat.MMMd(
-                                  Localizations.localeOf(context).languageCode,
-                                ).format(due),
-                                color: isOverdue
-                                    ? Theme.of(context).colorScheme.error
-                                    : context.muted,
-                              ),
-                            if (task.recurrence.isNotEmpty)
-                              _MetaLabel(
-                                icon: Icons.repeat_rounded,
-                                label: recurrenceLabel(
-                                  task.recurrence,
-                                  context.t,
-                                ),
-                                color: context.accent,
-                              ),
-                            if (nextRuleDate != null)
-                              _MetaLabel(
-                                icon: Icons.event_repeat_rounded,
-                                label: context.l10n.taskNextRuleDate(
-                                  DateFormat.MMMd(
-                                    Localizations.localeOf(context)
-                                        .languageCode,
-                                  ).format(nextRuleDate!),
-                                ),
-                                color: context.muted,
-                              ),
-                            if (task.reminderAt != null)
-                              _MetaLabel(
-                                icon: Icons.notifications_none_rounded,
-                                label: DateFormat.jm(
-                                  Localizations.localeOf(context).languageCode,
-                                ).format(task.reminderAt!),
-                                color: context.muted,
-                              ),
-                            if (task.note.trim().isNotEmpty)
-                              Icon(
-                                Icons.notes_rounded,
-                                size: 13,
-                                color: context.muted,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!selectionMode) ...[
-                    const SizedBox(width: 5),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Tooltip(
-                          message: context.l10n.copy04cbb1900b,
-                          child: IconButton(
-                            onPressed: isChanging || selectionMode
-                                ? null
-                                : onStart,
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints(
-                              minWidth: 42,
-                              minHeight: 42,
-                            ),
-                            icon: Icon(
-                              Icons.play_circle_fill_rounded,
-                              size: 25,
-                              color: context.accent,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${List.filled(task.completedPomodoros.clamp(0, 8), '●').join()}${List.filled((task.estimatedPomodoros - task.completedPomodoros).clamp(0, 8), '○').join()}',
-                          style: TextStyle(
-                            color: context.accent,
-                            fontSize: 9,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(width: 1),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PopupMenuButton<String>(
-                              key: ValueKey('task-more-${task.id}'),
-                              tooltip: context.t('更多任务操作', 'More task actions'),
-                              enabled: !isChanging,
-                              onSelected: (action) {
-                                switch (action) {
-                                  case 'edit':
-                                    onEdit();
-                                  case 'subtask':
-                                    onAddSubtask();
-                                  case 'delete':
-                                    onDelete();
-                                }
-                              },
-                              itemBuilder: (context) => [
-                                PopupMenuItem(
-                                  value: 'edit',
-                                  child: Row(
-                                    children: [
-                                      const Icon(Icons.edit_rounded, size: 18),
-                                      const SizedBox(width: 10),
-                                      Text(context.l10n.copyed035142dc),
-                                    ],
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: 'subtask',
-                                  child: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.subdirectory_arrow_right_rounded,
-                                        size: 18,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(context.l10n.copyc9eb16c472),
-                                    ],
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 18,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .error,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(context.l10n.copy6cba6a2c08),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                              icon: Icon(
-                                Icons.more_horiz_rounded,
-                                size: 19,
-                                color: context.muted.withValues(alpha: 0.78),
-                              ),
-                              padding: EdgeInsets.zero,
-                              style: IconButton.styleFrom(
-                                foregroundColor: context.muted,
-                                minimumSize: const Size(48, 48),
-                                padding: EdgeInsets.zero,
-                              ),
-                            ),
-                            dragHandle,
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
+              child: _buildDetails(context),
+            ),
+          ),
+          if (!selectionMode) ...[
+            const SizedBox(width: LumenLayout.titleGap),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: LumenLayout.titleGap,
+              ),
+              child: _buildFocusAction(context, actionAxis),
+            ),
+            Flex(
+              direction: actionAxis,
+              mainAxisSize: MainAxisSize.min,
+              children: [_buildMoreMenu(context), ?dragHandle],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToggle(BuildContext context) {
+    final checked = selectionMode ? selected : task.isCompleted;
+    return GestureDetector(
+      key: ValueKey('task-toggle-${task.id}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: isChanging ? null : onCircleTap,
+      child: Semantics(
+        button: true,
+        enabled: !isChanging,
+        checked: checked,
+        label: selectionMode
+            ? context.l10n.taskSelectTask(task.title)
+            : checked
+            ? context.l10n.copy7cfc7a384d
+            : context.l10n.copyfd4448459f,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: checked ? context.accent : Colors.transparent,
+              border: Border.all(
+                color: checked ? context.accent : context.muted,
+                width: 1.5,
               ),
             ),
+            child: checked
+                ? Icon(
+                    Icons.check_rounded,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.onPrimary,
+                  )
+                : null,
           ),
         ),
       ),
     );
   }
+
+  Widget _buildDetails(BuildContext context) {
+    final locale = Localizations.localeOf(context).languageCode;
+    late final shortDate = DateFormat.MMMd(locale);
+    final due = task.dueAt;
+    final isOverdue =
+        due != null && due.isBefore(DateTime.now()) && !task.isCompleted;
+    final primary = <Widget>[
+      if (due != null)
+        _MetaLabel(
+          icon: isOverdue ? Icons.warning_amber_rounded : Icons.event_outlined,
+          label: shortDate.format(due),
+          primary: true,
+          color: isOverdue ? context.danger : context.fg,
+        ),
+      if (project != null)
+        _MetaLabel(
+          icon: _projectIcon(project!.icon),
+          iconColor: _projectIconColor(context, project!.color),
+          label: project!.name,
+          primary: true,
+          maxLines: 1,
+        ),
+    ];
+    final secondary = <Widget>[
+      if (task.recurrence.trim().isNotEmpty)
+        _MetaLabel(
+          icon: Icons.repeat_rounded,
+          label: recurrenceLabel(task.recurrence, context.t),
+        ),
+      if (nextRuleDate != null)
+        _MetaLabel(
+          icon: Icons.event_repeat_rounded,
+          label: context.l10n.taskNextRuleDate(shortDate.format(nextRuleDate!)),
+        ),
+      if (task.reminderAt != null)
+        _MetaLabel(
+          icon: Icons.notifications_none_rounded,
+          label: DateFormat.jm(locale).format(task.reminderAt!),
+        ),
+      if (task.note.trim().isNotEmpty)
+        Icon(
+          Icons.notes_rounded,
+          semanticLabel: context.l10n.copy5b9cf6ea35,
+          size: 13,
+          color: context.muted,
+        ),
+      if (parentTitle != null)
+        _MetaLabel(
+          icon: Icons.subdirectory_arrow_right_rounded,
+          label: '${context.l10n.copy84ac0713a7} $parentTitle',
+          maxLines: 1,
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: LumenLayout.subtitleGap,
+      children: [
+        Row(
+          children: [
+            if (task.priority != TaskPriority.none)
+              Container(
+                width: 3,
+                height: 16,
+                margin: const EdgeInsets.only(right: 7),
+                decoration: BoxDecoration(
+                  color: _priorityColor(task.priority, context),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            Expanded(
+              child: Text(
+                task.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: task.isCompleted ? context.muted : context.fg,
+                  fontSize: 16,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  decoration: task.isCompleted
+                      ? TextDecoration.lineThrough
+                      : null,
+                  decorationColor: context.muted,
+                ),
+              ),
+            ),
+          ],
+        ),
+        for (final labels in [primary, secondary])
+          if (labels.isNotEmpty)
+            Wrap(
+              spacing: LumenLayout.titleGap,
+              runSpacing: LumenLayout.subtitleGap,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: labels,
+            ),
+      ],
+    );
+  }
+
+  Widget _buildFocusAction(BuildContext context, Axis direction) => Flex(
+    direction: direction,
+    mainAxisSize: MainAxisSize.min,
+    spacing: direction == Axis.horizontal ? LumenLayout.titleGap : 3,
+    children: [
+      Semantics(
+        button: true,
+        label: context.l10n.copy04cbb1900b,
+        child: Tooltip(
+          message: context.l10n.copy04cbb1900b,
+          child: IconButton(
+            onPressed: isChanging ? null : onStart,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            style: IconButton.styleFrom(
+              backgroundColor: context.accent.withValues(alpha: 0.12),
+              foregroundColor: context.accentText,
+              padding: EdgeInsets.zero,
+            ),
+            icon: const Icon(Icons.play_arrow_rounded, size: 25),
+          ),
+        ),
+      ),
+      Container(
+        constraints: const BoxConstraints(minWidth: 42, maxWidth: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        decoration: BoxDecoration(
+          color: context.accent.withValues(alpha: 0.09),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '${task.completedPomodoros}/${task.estimatedPomodoros}',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: context.accentText,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _buildMoreMenu(BuildContext context) => PopupMenuButton<String>(
+    key: ValueKey('task-more-${task.id}'),
+    tooltip: context.t('更多任务操作', 'More task actions'),
+    enabled: !isChanging,
+    onSelected: (action) {
+      switch (action) {
+        case 'edit':
+          onEdit();
+        case 'subtask':
+          onAddSubtask();
+        case 'delete':
+          onDelete();
+      }
+    },
+    itemBuilder: (context) => [
+      PopupMenuItem(
+        value: 'edit',
+        child: Row(
+          children: [
+            const Icon(Icons.edit_rounded, size: 18),
+            const SizedBox(width: 10),
+            Text(context.l10n.copyed035142dc),
+          ],
+        ),
+      ),
+      PopupMenuItem(
+        value: 'subtask',
+        child: Row(
+          children: [
+            const Icon(Icons.subdirectory_arrow_right_rounded, size: 18),
+            const SizedBox(width: 10),
+            Text(context.l10n.copyc9eb16c472),
+          ],
+        ),
+      ),
+      PopupMenuItem(
+        value: 'delete',
+        child: Row(
+          children: [
+            Icon(
+              Icons.delete_outline_rounded,
+              size: 18,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            const SizedBox(width: 10),
+            Text(context.l10n.copy6cba6a2c08),
+          ],
+        ),
+      ),
+    ],
+    icon: const Icon(Icons.more_horiz_rounded, size: 19),
+    padding: EdgeInsets.zero,
+    style: IconButton.styleFrom(
+      foregroundColor: context.muted,
+      minimumSize: const Size(48, 48),
+      padding: EdgeInsets.zero,
+    ),
+  );
 }
 
 class _MetaLabel extends StatelessWidget {
   const _MetaLabel({
     required this.icon,
     required this.label,
-    required this.color,
+    this.primary = false,
+    this.iconColor,
+    this.color,
+    this.maxLines = 2,
   });
   final IconData icon;
   final String label;
-  final Color color;
+  final bool primary;
+  final Color? iconColor;
+  final Color? color;
+  final int maxLines;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 12, color: color),
-      const SizedBox(width: 3),
-      Flexible(
-        child: Text(
-          label,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: color,
-            fontSize: 10,
-            fontWeight: FontWeight.w500,
+  Widget build(BuildContext context) {
+    final foreground = color ?? (primary ? context.fg : context.muted);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: primary ? 15 : 13, color: iconColor ?? foreground),
+        const SizedBox(width: 3),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: foreground,
+              fontSize: primary ? 12 : 11,
+              height: 1.35,
+              fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
+            ),
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _EmptyState extends StatelessWidget {
@@ -1991,7 +2034,7 @@ class _EmptyState extends StatelessWidget {
                   ? Icons.auto_awesome_rounded
                   : Icons.inbox_rounded,
               size: 36,
-              color: context.accent,
+              color: context.accentText,
             ),
           ),
           const SizedBox(height: 18),
@@ -2062,7 +2105,9 @@ class _TaskEditorSheet extends ConsumerStatefulWidget {
   ConsumerState<_TaskEditorSheet> createState() => _TaskEditorSheetState();
 }
 
-class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
+class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet>
+    with LumenSaveState<_TaskEditorSheet> {
+  late final String _draftId = newId();
   late final TextEditingController _title;
   late final TextEditingController _note;
   late int _estimate;
@@ -2071,7 +2116,7 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
   DateTime? _dueAt;
   DateTime? _reminderAt;
   String _recurrence = '';
-  bool _saving = false;
+  bool _titleEdited = false;
 
   @override
   void initState() {
@@ -2094,45 +2139,38 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
     super.dispose();
   }
 
+  void _edit(VoidCallback change) {
+    clearSaveError();
+    setState(change);
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final missingTitle = _title.text.trim().isEmpty;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 13, 22, 24),
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: context.muted.withValues(alpha: 0.32),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                widget.task == null
+              LumenSheetHeader(
+                busy: saving,
+                title: widget.task == null
                     ? (widget.parentId == null
                           ? context.l10n.copybf1ca1e28a
                           : context.l10n.copy5795ac949d)
                     : context.l10n.copyac200d12cb,
-                style: TextStyle(
-                  color: context.fg,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                ),
               ),
               const SizedBox(height: 15),
               TextField(
                 controller: _title,
+                enabled: !saving,
+                onChanged: (_) => _edit(() => _titleEdited = true),
                 autofocus: widget.task == null,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.next,
@@ -2140,6 +2178,9 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
                 decoration: InputDecoration(
                   hintText: context.l10n.copyfd08df6fc3,
                   labelText: context.l10n.copye7ded3bb51,
+                  errorText: _titleEdited && missingTitle
+                      ? context.t('请输入任务标题', 'Enter a task title')
+                      : null,
                   counterText: '',
                   prefixIcon: const Icon(Icons.edit_note_rounded),
                   filled: true,
@@ -2158,8 +2199,8 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
                   children: [
                     IconButton.filledTonal(
                       tooltip: context.l10n.copy0f04f9395a,
-                      onPressed: _estimate > 1
-                          ? () => setState(() => _estimate--)
+                      onPressed: !saving && _estimate > 1
+                          ? () => _edit(() => _estimate--)
                           : null,
                       icon: const Icon(Icons.remove_rounded),
                     ),
@@ -2177,8 +2218,8 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
                     ),
                     IconButton.filledTonal(
                       tooltip: context.l10n.copye2580a8b8f,
-                      onPressed: _estimate < 12
-                          ? () => setState(() => _estimate++)
+                      onPressed: !saving && _estimate < 12
+                          ? () => _edit(() => _estimate++)
                           : null,
                       icon: const Icon(Icons.add_rounded),
                     ),
@@ -2187,46 +2228,34 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
               ),
               const SizedBox(height: 14),
               _EditorSection(
-                title: context.l10n.copy307dd9cf0b,
+                title: _priorityLabel(_priority, context),
                 trailing: Wrap(
                   spacing: 4,
-                  children: TaskPriority.values.map((priority) {
-                    final color = _priorityColor(priority, context);
-                    return Semantics(
-                      button: true,
-                      selected: priority == _priority,
-                      label: _priorityLabel(priority, context),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => setState(() => _priority = priority),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: priority == _priority
-                                ? color.withValues(alpha: 0.18)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: priority == _priority
-                                  ? color
-                                  : context.fg.withValues(alpha: 0.10),
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.flag_rounded,
-                            size: 16,
-                            color: priority == TaskPriority.none
-                                ? context.muted
-                                : color,
-                          ),
+                  children: [
+                    for (final priority in TaskPriority.values)
+                      ChoiceChip(
+                        tooltip: _priorityLabel(priority, context),
+                        label: Icon(
+                          switch (priority) {
+                            TaskPriority.none => Icons.outlined_flag_rounded,
+                            TaskPriority.low =>
+                              Icons.keyboard_arrow_down_rounded,
+                            TaskPriority.medium => Icons.drag_handle_rounded,
+                            TaskPriority.high =>
+                              Icons.keyboard_arrow_up_rounded,
+                          },
+                          size: 18,
+                          semanticLabel: _priorityLabel(priority, context),
+                          color: saving
+                              ? null
+                              : _priorityColor(priority, context),
                         ),
+                        selected: priority == _priority,
+                        onSelected: saving
+                            ? null
+                            : (_) => _edit(() => _priority = priority),
                       ),
-                    );
-                  }).toList(),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
@@ -2235,7 +2264,9 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
               _ProjectDropdown(
                 projects: widget.projects,
                 value: _projectId,
-                onChanged: (value) => setState(() => _projectId = value),
+                onChanged: saving
+                    ? null
+                    : (value) => _edit(() => _projectId = value),
               ),
               if (widget.parentId == null) ...[
                 const SizedBox(height: 8),
@@ -2247,10 +2278,10 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
                       : DateFormat.yMMMd(
                           Localizations.localeOf(context).languageCode,
                         ).format(_dueAt!),
-                  onTap: _pickDue,
-                  onClear: _dueAt == null
+                  onTap: saving ? null : _pickDue,
+                  onClear: _dueAt == null || saving
                       ? null
-                      : () => setState(() => _dueAt = null),
+                      : () => _edit(() => _dueAt = null),
                 ),
                 const SizedBox(height: 8),
                 _DateField(
@@ -2259,17 +2290,19 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
                   value: _reminderAt == null
                       ? null
                       : '${DateFormat.MMMd(Localizations.localeOf(context).languageCode).format(_reminderAt!)} · ${DateFormat.jm(Localizations.localeOf(context).languageCode).format(_reminderAt!)}',
-                  onTap: _pickReminder,
-                  onClear: _reminderAt == null
+                  onTap: saving ? null : _pickReminder,
+                  onClear: _reminderAt == null || saving
                       ? null
-                      : () => setState(() => _reminderAt = null),
+                      : () => _edit(() => _reminderAt = null),
                 ),
                 const SizedBox(height: 14),
                 _sectionLabel(context, context.l10n.copy62c7e53ca7),
                 const SizedBox(height: 8),
                 _RecurrencePicker(
                   value: _recurrence,
-                  onChanged: (value) => setState(() => _recurrence = value),
+                  onChanged: saving
+                      ? null
+                      : (value) => _edit(() => _recurrence = value),
                 ),
               ],
               const SizedBox(height: 15),
@@ -2277,6 +2310,8 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
               const SizedBox(height: 8),
               TextField(
                 controller: _note,
+                enabled: !saving,
+                onChanged: (_) => clearSaveError(),
                 minLines: 2,
                 maxLines: 4,
                 textCapitalization: TextCapitalization.sentences,
@@ -2291,22 +2326,11 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
                 ),
               ),
               const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: _saving
-                      ? const SizedBox(
-                          width: 17,
-                          height: 17,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check_rounded),
-                  label: Text(context.l10n.copy4d5762632b),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                ),
+              if (saveError != null) _EditorError(message: saveError!),
+              LumenSaveButton(
+                label: context.l10n.copy4d5762632b,
+                saving: saving,
+                onPressed: missingTitle ? null : _save,
               ),
             ],
           ),
@@ -2319,7 +2343,7 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
     text.toUpperCase(),
     style: TextStyle(
       color: context.muted,
-      fontSize: 10,
+      fontSize: 12,
       fontWeight: FontWeight.w700,
       letterSpacing: 1.2,
     ),
@@ -2333,7 +2357,7 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
       firstDate: DateTime(now.year - 2),
       lastDate: DateTime(now.year + 10),
     );
-    if (picked != null) setState(() => _dueAt = picked);
+    if (mounted && picked != null) _edit(() => _dueAt = picked);
   }
 
   Future<void> _pickReminder() async {
@@ -2346,7 +2370,7 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
       lastDate: DateTime(now.year + 10),
       includeTime: true,
     );
-    if (picked != null) setState(() => _reminderAt = picked);
+    if (mounted && picked != null) _edit(() => _reminderAt = picked);
   }
 
   Future<DateTime?> _pickDateTimeSheet({
@@ -2356,31 +2380,34 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
     required DateTime lastDate,
     bool includeTime = false,
   }) {
-    var selectedDay = _dateOnly(initial);
+    final initialDay = _dateOnly(initial);
+    var selectedDay = initialDay;
     var selectedTime = TimeOfDay.fromDateTime(initial);
     return showGlassSheet<DateTime>(
       context,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            10,
+            18,
+            MediaQuery.viewInsetsOf(context).bottom + 20,
+          ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: context.fg,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                LumenSheetHeader(title: title),
                 const SizedBox(height: 8),
                 CalendarDatePicker(
                   initialDate: selectedDay,
-                  firstDate: firstDate,
-                  lastDate: lastDate,
+                  firstDate: initialDay.isBefore(firstDate)
+                      ? initialDay
+                      : firstDate,
+                  lastDate: initialDay.isAfter(lastDate)
+                      ? initialDay
+                      : lastDate,
                   onDateChanged: (date) =>
                       setSheetState(() => selectedDay = _dateOnly(date)),
                 ),
@@ -2390,7 +2417,7 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
                     context.l10n.copy5f5e151063,
                     style: TextStyle(
                       color: context.muted,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -2482,16 +2509,12 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
 
   Future<void> _save() async {
     final title = _title.text.trim();
-    if (title.isEmpty) {
-      context.haptics.selectionClick();
-      return;
-    }
-    setState(() => _saving = true);
+    if (title.isEmpty || saving) return;
     final now = DateTime.now();
     final existing = widget.task;
     final task = existing == null
         ? FocusTask(
-            id: newId(),
+            id: _draftId,
             title: title,
             note: _note.text.trim(),
             projectId: _projectId,
@@ -2501,7 +2524,7 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
             dueAt: _dueAt,
             reminderAt: _reminderAt,
             recurrence: _recurrence,
-            sortOrder: DateTime.now().millisecondsSinceEpoch,
+            sortOrder: now.millisecondsSinceEpoch,
             createdAt: now,
           )
         : existing.copyWith(
@@ -2514,10 +2537,25 @@ class _TaskEditorSheetState extends ConsumerState<_TaskEditorSheet> {
             reminderAt: _reminderAt,
             recurrence: _recurrence,
           );
-    await ref.read(repositoryProvider).saveTask(task);
-    if (!mounted) return;
-    Navigator.of(context).pop();
+    await saveAndClose(
+      () => ref.read(repositoryProvider).saveTask(task),
+      errorMessage: context.l10n.copyf683661b87,
+    );
   }
+}
+
+class _EditorError extends StatelessWidget {
+  const _EditorError({required this.message});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(message, style: TextStyle(color: context.danger)),
+    ),
+  );
 }
 
 class _EditorSection extends StatelessWidget {
@@ -2526,7 +2564,11 @@ class _EditorSection extends StatelessWidget {
   final Widget trailing;
 
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 8,
+    runSpacing: 4,
     children: [
       Text(
         title,
@@ -2536,7 +2578,6 @@ class _EditorSection extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ),
-      const Spacer(),
       trailing,
     ],
   );
@@ -2550,11 +2591,11 @@ class _ProjectDropdown extends StatelessWidget {
   });
   final List<FocusProject> projects;
   final String? value;
-  final ValueChanged<String?> onChanged;
+  final ValueChanged<String?>? onChanged;
 
   @override
   Widget build(BuildContext context) => DropdownButtonFormField<String?>(
-    initialValue: value,
+    initialValue: projects.any((project) => project.id == value) ? value : null,
     isExpanded: true,
     decoration: InputDecoration(
       prefixIcon: const Icon(Icons.folder_open_rounded),
@@ -2579,7 +2620,7 @@ class _ProjectDropdown extends StatelessWidget {
             children: [
               Icon(
                 _projectIcon(project.icon),
-                color: Color(project.color),
+                color: _projectIconColor(context, project.color),
                 size: 17,
               ),
               const SizedBox(width: 8),
@@ -2606,7 +2647,7 @@ class _DateField extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? value;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback? onClear;
 
   @override
@@ -2620,7 +2661,11 @@ class _DateField extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
         child: Row(
           children: [
-            Icon(icon, color: context.accent, size: 19),
+            Icon(
+              icon,
+              color: onTap == null ? context.muted : context.accentText,
+              size: 19,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -2629,7 +2674,7 @@ class _DateField extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      color: context.fg,
+                      color: onTap == null ? context.muted : context.fg,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -2638,18 +2683,17 @@ class _DateField extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       value!,
-                      style: TextStyle(color: context.muted, fontSize: 11),
+                      style: TextStyle(color: context.muted, fontSize: 12),
                     ),
                   ],
                 ],
               ),
             ),
-            if (onClear != null)
+            if (value != null)
               IconButton(
                 tooltip: context.l10n.copy7164bdadb3,
                 onPressed: onClear,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.close_rounded, size: 17, color: context.muted),
+                icon: const Icon(Icons.close_rounded, size: 18),
               )
             else
               Icon(Icons.chevron_right_rounded, color: context.muted),
@@ -2663,7 +2707,7 @@ class _DateField extends StatelessWidget {
 class _RecurrencePicker extends StatelessWidget {
   const _RecurrencePicker({required this.value, required this.onChanged});
   final String value;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -2686,198 +2730,204 @@ class _RecurrencePicker extends StatelessWidget {
     return Wrap(
       spacing: 6,
       runSpacing: 6,
-      children: choices
-          .map(
-            (option) => ChoiceChip(
-              label: Text(context.t(option.$2, option.$3)),
-              selected: chosen == option.$1,
-              onSelected: (_) async {
-                switch (option.$1) {
-                  case 'daily':
-                    onChanged(TaskRecurrence.daily);
-                  case 'weekdays':
-                    onChanged(TaskRecurrence.weekdays);
-                  case 'weekly':
-                    final days = await _pickWeekdays(context, value);
-                    if (days.isNotEmpty) onChanged(TaskRecurrence.weekly(days));
-                  case 'custom':
-                    final day = await _pickMonthDay(context, value);
-                    if (day != null) onChanged(TaskRecurrence.monthly([day]));
-                  default:
-                    onChanged('');
-                }
-              },
-              visualDensity: VisualDensity.compact,
-              side: BorderSide(
-                color: chosen == option.$1
-                    ? context.accent.withValues(alpha: 0.35)
-                    : context.fg.withValues(alpha: 0.09),
-              ),
-              selectedColor: context.accent.withValues(alpha: 0.16),
-              labelStyle: TextStyle(
-                fontSize: 11,
-                color: chosen == option.$1 ? context.fg : context.muted,
-                fontWeight: chosen == option.$1
-                    ? FontWeight.w600
-                    : FontWeight.w400,
-              ),
-            ),
-          )
-          .toList(),
+      children: [
+        for (final option in choices)
+          ChoiceChip(
+            label: Text(context.t(option.$2, option.$3)),
+            selected: chosen == option.$1,
+            onSelected: onChanged == null
+                ? null
+                : (_) => _select(context, option.$1),
+          ),
+      ],
     );
   }
 
-  Future<List<int>> _pickWeekdays(BuildContext context, String current) async {
-    final currently = current.startsWith(TaskRecurrence.weeklyPrefix)
-        ? current
+  Future<void> _select(BuildContext context, String choice) async {
+    switch (choice) {
+      case 'daily':
+        onChanged?.call(TaskRecurrence.daily);
+      case 'weekdays':
+        onChanged?.call(TaskRecurrence.weekdays);
+      case 'weekly':
+        final days = await _pickWeekdays(context);
+        if (context.mounted && days != null) {
+          onChanged?.call(TaskRecurrence.weekly(days));
+        }
+      case 'custom':
+        final day = await _pickMonthDay(context);
+        if (context.mounted && day != null) {
+          onChanged?.call(TaskRecurrence.monthly([day]));
+        }
+      default:
+        onChanged?.call(TaskRecurrence.none);
+    }
+  }
+
+  Future<List<int>?> _pickWeekdays(BuildContext context) {
+    final days = value.startsWith(TaskRecurrence.weeklyPrefix)
+        ? value
               .substring(TaskRecurrence.weeklyPrefix.length)
               .split(',')
               .map(int.tryParse)
               .whereType<int>()
+              .where((day) => day >= 1 && day <= 7)
               .toSet()
         : <int>{DateTime.now().weekday};
-    final days = <int>{...currently};
-    final labelsZh = ['一', '二', '三', '四', '五', '六', '日'];
-    final labelsEn = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    final result = await showGlassSheet<List<int>>(
+    final labels = DateFormat.E(Localizations.localeOf(context).languageCode)
+        .dateSymbols
+        .SHORTWEEKDAYS;
+    return showGlassSheet<List<int>>(
       context,
       builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        builder: (context, setSheetState) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                context.l10n.copy3cbc61cd2f,
-                style: TextStyle(
-                  color: context.fg,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: List.generate(
-                  7,
-                  (index) => Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: ChoiceChip(
-                        label: Text(
-                          context.t(labelsZh[index], labelsEn[index]),
-                        ),
-                        selected: days.contains(index + 1),
-                        onSelected: (selected) => setSheetState(() {
-                          if (selected) {
-                            days.add(index + 1);
-                          } else {
-                            days.remove(index + 1);
-                          }
-                        }),
-                      ),
+              LumenSheetHeader(title: context.l10n.copy3cbc61cd2f),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var day = DateTime.monday; day <= DateTime.sunday; day++)
+                    FilterChip(
+                      label: Text(labels[day % 7]),
+                      selected: days.contains(day),
+                      onSelected: (selected) => setSheetState(() {
+                        if (selected) {
+                          days.add(day);
+                        } else {
+                          days.remove(day);
+                        }
+                      }),
                     ),
-                  ),
-                ),
+                ],
               ),
               const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () =>
-                      Navigator.of(sheetContext).pop(days.toList()..sort()),
-                  child: Text(context.l10n.copy9d4c15d038),
+              if (days.isEmpty)
+                _EditorError(
+                  message: context.t('请至少选择一天', 'Choose at least one day'),
                 ),
+              FilledButton(
+                onPressed: days.isEmpty
+                    ? null
+                    : () =>
+                          Navigator.of(sheetContext).pop(days.toList()..sort()),
+                child: Text(context.l10n.copy9d4c15d038),
               ),
             ],
           ),
         ),
       ),
     );
-    return result ?? const [];
   }
 
-  Future<int?> _pickMonthDay(BuildContext context, String current) async {
-    final currentDays = current.startsWith(TaskRecurrence.monthlyPrefix)
-        ? current
-              .substring(TaskRecurrence.monthlyPrefix.length)
-              .split(',')
-              .map(int.tryParse)
-              .whereType<int>()
-        : <int>[];
-    final controller = TextEditingController(
-      text: currentDays.isEmpty
-          ? '${DateTime.now().day}'
-          : currentDays.first.toString(),
-    );
-    final result = await showGlassSheet<int>(
+  Future<int?> _pickMonthDay(BuildContext context) {
+    final initialDay = value.startsWith(TaskRecurrence.monthlyPrefix)
+        ? value.substring(TaskRecurrence.monthlyPrefix.length).split(',').first
+        : DateTime.now().day.toString();
+    var day = int.tryParse(initialDay);
+    return showGlassSheet<int>(
       context,
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.l10n.copy9b2d8be23b,
-              style: TextStyle(
-                color: context.fg,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final selectedDay = day;
+          final valid =
+              selectedDay != null && selectedDay >= 1 && selectedDay <= 31;
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LumenSheetHeader(title: context.l10n.copy9b2d8be23b),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    initialValue: initialDay,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (text) =>
+                        setSheetState(() => day = int.tryParse(text)),
+                    decoration: InputDecoration(
+                      labelText: context.l10n.copya54f77766f,
+                      errorText: valid
+                          ? null
+                          : context.t(
+                              '请输入 1 到 31 之间的日期',
+                              'Enter a day from 1 to 31',
+                            ),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: valid
+                        ? () => Navigator.of(sheetContext).pop(selectedDay)
+                        : null,
+                    child: Text(context.l10n.copy9d4c15d038),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: context.l10n.copya54f77766f,
-                border: const OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () {
-                  final day = int.tryParse(controller.text);
-                  if (day != null && day >= 1 && day <= 31) {
-                    Navigator.of(sheetContext).pop(day);
-                  }
-                },
-                child: Text(context.l10n.copy9d4c15d038),
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
-    controller.dispose();
-    return result;
   }
 }
 
-class _ProjectEditorSheet extends StatefulWidget {
-  const _ProjectEditorSheet({required this.colors});
-  final List<int> colors;
+class _ProjectEditorSheet extends ConsumerStatefulWidget {
+  const _ProjectEditorSheet({required this.sortOrder});
+  final int sortOrder;
 
   @override
-  State<_ProjectEditorSheet> createState() => _ProjectEditorSheetState();
+  ConsumerState<_ProjectEditorSheet> createState() =>
+      _ProjectEditorSheetState();
 }
 
-class _ProjectEditorSheetState extends State<_ProjectEditorSheet> {
-  final _name = TextEditingController();
-  late int _color = widget.colors.first;
-  bool _missingName = false;
+class _ProjectEditorSheetState extends ConsumerState<_ProjectEditorSheet>
+    with LumenSaveState<_ProjectEditorSheet> {
+  static const _colors = <int>[
+    0xffa5aefc,
+    0xff79c9bb,
+    0xfff0ad7b,
+    0xffe58ba5,
+    0xff83b7df,
+    0xffc09bdf,
+    0xffd2c16b,
+    0xff9cabb8,
+  ];
 
-  void _save() {
+  final _name = TextEditingController();
+  final _draftId = newId();
+  int _color = _colors.first;
+  bool _nameEdited = false;
+
+  Future<void> _save() async {
     final name = _name.text.trim();
+    if (saving) return;
     if (name.isEmpty) {
-      setState(() => _missingName = true);
+      setState(() => _nameEdited = true);
       return;
     }
-    Navigator.of(context).pop((name: name, color: _color));
+    final project = FocusProject(
+      id: _draftId,
+      name: name,
+      color: _color,
+      sortOrder: widget.sortOrder,
+    );
+    await saveAndClose(
+      () => ref.read(repositoryProvider).saveProject(project),
+      errorMessage: context.l10n.copyf683661b87,
+    );
   }
 
   @override
@@ -2895,33 +2945,28 @@ class _ProjectEditorSheetState extends State<_ProjectEditorSheet> {
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
     child: SingleChildScrollView(
       key: const Key('project-editor-scroll'),
-      padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+      padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            context.l10n.copy2308993571,
-            style: TextStyle(
-              color: context.fg,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          LumenSheetHeader(title: context.l10n.copy2308993571, busy: saving),
           const SizedBox(height: 14),
           TextField(
             key: const Key('project-name-field'),
             controller: _name,
+            enabled: !saving,
             autofocus: true,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _save(),
             onChanged: (_) {
-              if (_missingName) setState(() => _missingName = false);
+              clearSaveError();
+              setState(() => _nameEdited = true);
             },
             decoration: InputDecoration(
               labelText: context.l10n.copy84f28b852b,
-              errorText: _missingName
-                  ? context.t('请输入清单名称', 'Enter a list name')
+              errorText: _nameEdited && _name.text.trim().isEmpty
+                  ? context.t('请输入清单名称', 'Enter a project name')
                   : null,
               prefixIcon: const Icon(Icons.folder_outlined),
               border: OutlineInputBorder(
@@ -2931,24 +2976,32 @@ class _ProjectEditorSheetState extends State<_ProjectEditorSheet> {
           ),
           const SizedBox(height: 12),
           Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: widget.colors
-                .map(
-                  (value) => Semantics(
-                    button: true,
-                    selected: _color == value,
-                    label: context.t(
-                      '清单颜色 ${widget.colors.indexOf(value) + 1}',
-                      'List color ${widget.colors.indexOf(value) + 1}',
-                    ),
-                    child: InkWell(
-                      key: ValueKey('project-color-$value'),
-                      onTap: () => setState(() => _color = value),
-                      borderRadius: BorderRadius.circular(20),
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final (index, value) in _colors.indexed)
+                Semantics(
+                  button: true,
+                  enabled: !saving,
+                  selected: _color == value,
+                  label: context.t(
+                    '清单颜色 ${index + 1}',
+                    'Project color ${index + 1}',
+                  ),
+                  child: InkWell(
+                    key: ValueKey('project-color-$value'),
+                    onTap: saving
+                        ? null
+                        : () {
+                            clearSaveError();
+                            setState(() => _color = value);
+                          },
+                    customBorder: const CircleBorder(),
+                    child: Padding(
+                      padding: const EdgeInsets.all(7),
                       child: Container(
-                        width: 29,
-                        height: 29,
+                        width: 34,
+                        height: 34,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: Color(value),
@@ -2959,19 +3012,28 @@ class _ProjectEditorSheetState extends State<_ProjectEditorSheet> {
                             width: 2,
                           ),
                         ),
+                        child: _color == value
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 22,
+                                color: Colors.black87,
+                              )
+                            : null,
                       ),
                     ),
                   ),
-                )
-                .toList(),
+                ),
+            ],
           ),
           const SizedBox(height: 16),
+          if (saveError != null) _EditorError(message: saveError!),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: LumenSaveButton(
               key: const Key('project-save-button'),
-              onPressed: _save,
-              child: Text(context.l10n.copy64f9f5f785),
+              label: context.l10n.copy64f9f5f785,
+              saving: saving,
+              onPressed: _name.text.trim().isEmpty ? null : _save,
             ),
           ),
         ],
@@ -2981,66 +3043,70 @@ class _ProjectEditorSheetState extends State<_ProjectEditorSheet> {
 }
 
 class _ProjectsSheet extends ConsumerStatefulWidget {
-  const _ProjectsSheet({required this.projects});
-  final List<FocusProject> projects;
+  const _ProjectsSheet();
 
   @override
   ConsumerState<_ProjectsSheet> createState() => _ProjectsSheetState();
 }
 
 class _ProjectsSheetState extends ConsumerState<_ProjectsSheet> {
-  static const _colors = <int>[
-    0xffa5aefc,
-    0xff79c9bb,
-    0xfff0ad7b,
-    0xffe58ba5,
-    0xff83b7df,
-    0xffc09bdf,
-    0xffd2c16b,
-    0xff9cabb8,
-  ];
+  FocusProject? _deleted;
+  bool _updating = false;
+  bool _updateFailed = false;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(22, 15, 22, 24),
+  Widget build(BuildContext context) {
+    final state = ref.watch(projectsProvider);
+    final projects = state.value ?? const <FocusProject>[];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.muted.withValues(alpha: 0.32),
-                borderRadius: BorderRadius.circular(3),
-              ),
+          LumenSheetHeader(
+            title: context.l10n.copy8da6f090ef,
+            busy: _updating,
+            trailing: FilledButton.icon(
+              onPressed: _updating || !state.hasValue
+                  ? null
+                  : () => showGlassSheet<void>(
+                      context,
+                      builder: (context) => _ProjectEditorSheet(
+                        sortOrder: (projects.lastOrNull?.sortOrder ?? -1) + 1,
+                      ),
+                    ),
+              icon: MediaQuery.textScalerOf(context).scale(14) > 18
+                  ? null
+                  : const Icon(Icons.add_rounded),
+              label: Text(context.l10n.copy891f3045c0),
             ),
           ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  context.l10n.copy8da6f090ef,
-                  style: TextStyle(
-                    color: context.fg,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              FilledButton.icon(
-                onPressed: _createProject,
-                icon: const Icon(Icons.add_rounded),
-                label: Text(context.l10n.copy891f3045c0),
-              ),
-            ],
-          ),
           const SizedBox(height: 14),
-          if (widget.projects.isEmpty)
+          if (state.isLoading || _updating) const LinearProgressIndicator(),
+          if (state.hasError)
+            TextButton(
+              onPressed: () => ref.invalidate(projectsProvider),
+              child: Text(context.l10n.copyaacf717537),
+            ),
+          if (_updateFailed) _EditorError(message: context.l10n.copy786e9ed1db),
+          if (_deleted case final project?)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(context.l10n.copy66bb480038),
+              subtitle: Text(
+                project.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: TextButton(
+                onPressed: _updating
+                    ? null
+                    : () => _updateProject(project, restore: true),
+                child: Text(context.l10n.copy414c2063d5),
+              ),
+            ),
+          if (projects.isEmpty && state.hasValue && _deleted == null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 18),
               child: Text(
@@ -3048,17 +3114,14 @@ class _ProjectsSheetState extends ConsumerState<_ProjectsSheet> {
                 style: TextStyle(color: context.muted),
               ),
             )
-          else
+          else if (projects.isNotEmpty)
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
-                itemCount: widget.projects.length,
-                separatorBuilder: (_, _) => Divider(
-                  height: 1,
-                  color: context.fg.withValues(alpha: 0.07),
-                ),
+                itemCount: projects.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, index) {
-                  final project = widget.projects[index];
+                  final project = projects[index];
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: CircleAvatar(
@@ -3066,7 +3129,7 @@ class _ProjectsSheetState extends ConsumerState<_ProjectsSheet> {
                           .withValues(alpha: 0.18),
                       child: Icon(
                         _projectIcon(project.icon),
-                        color: Color(project.color),
+                        color: _projectIconColor(context, project.color),
                         size: 19,
                       ),
                     ),
@@ -3079,11 +3142,11 @@ class _ProjectsSheetState extends ConsumerState<_ProjectsSheet> {
                     ),
                     trailing: IconButton(
                       tooltip: context.l10n.copya70de34e4d,
-                      onPressed: () => _deleteProject(project),
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
-                        color: context.muted,
-                      ),
+                      onPressed: _updating
+                          ? null
+                          : () => _updateProject(project),
+                      color: context.danger,
+                      icon: const Icon(Icons.delete_outline_rounded),
                     ),
                   );
                 },
@@ -3091,44 +3154,33 @@ class _ProjectsSheetState extends ConsumerState<_ProjectsSheet> {
             ),
         ],
       ),
-    ),
-  );
-
-  Future<void> _createProject() async {
-    final draft = await showGlassSheet<({String name, int color})>(
-      context,
-      builder: (context) => _ProjectEditorSheet(colors: _colors),
     );
-    if (draft == null || !mounted) return;
-    await ref
-        .read(repositoryProvider)
-        .saveProject(
-          FocusProject(
-            id: newId(),
-            name: draft.name,
-            color: draft.color,
-            sortOrder: widget.projects.length,
-          ),
-        );
   }
 
-  Future<void> _deleteProject(FocusProject project) async {
-    await ref.read(repositoryProvider).deleteProject(project.id);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.copy66bb480038),
-          action: SnackBarAction(
-            label: context.l10n.copy414c2063d5,
-            onPressed: () async {
-              await ref.read(repositoryProvider).saveProject(project);
-            },
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+  Future<void> _updateProject(
+    FocusProject project, {
+    bool restore = false,
+  }) async {
+    if (_updating) return;
+    setState(() {
+      _updating = true;
+      _updateFailed = false;
+    });
+    try {
+      final repository = ref.read(repositoryProvider);
+      if (restore) {
+        await repository.saveProject(project);
+      } else {
+        await repository.deleteProject(project.id);
+      }
+      if (!mounted) return;
+      context.haptics.mediumImpact();
+      setState(() => _deleted = restore ? null : project);
+    } on Object {
+      if (mounted) setState(() => _updateFailed = true);
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
   }
 }
 
@@ -3138,9 +3190,9 @@ DateTime _dateOnly(DateTime value) =>
 Color _priorityColor(TaskPriority priority, BuildContext context) =>
     switch (priority) {
       TaskPriority.none => context.muted,
-      TaskPriority.low => Color.lerp(context.muted, context.accent, .62)!,
-      TaskPriority.medium => context.accent,
-      TaskPriority.high => Theme.of(context).colorScheme.error,
+      TaskPriority.low => context.restText,
+      TaskPriority.medium => context.accentText,
+      TaskPriority.high => context.danger,
     };
 
 String _priorityLabel(TaskPriority priority, BuildContext context) =>
@@ -3150,6 +3202,14 @@ String _priorityLabel(TaskPriority priority, BuildContext context) =>
       TaskPriority.medium => context.l10n.copy6257fd6f0f,
       TaskPriority.high => context.l10n.copyaea08b9581,
     };
+
+Color _projectIconColor(BuildContext context, int value) {
+  final color = Color(value);
+  return ThemeData.estimateBrightnessForColor(color) ==
+          Theme.of(context).brightness
+      ? Color.lerp(color, context.fg, 0.5)!
+      : color;
+}
 
 IconData _projectIcon(String name) => switch (name) {
   'school' => Icons.school_rounded,

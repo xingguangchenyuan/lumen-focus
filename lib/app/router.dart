@@ -35,7 +35,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             BranchDeck(index: navigation.currentIndex, children: children),
         branches: [
           _branch('/focus', const FocusPage()),
-          _branch('/tasks', const TasksPage()),
+          _branch('/tasks', const ScaffoldMessenger(child: TasksPage())),
           _branch('/stats', const StatsPage()),
           _branch('/settings', const SettingsPage()),
         ],

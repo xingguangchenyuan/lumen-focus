@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui.dart';
 import '../../../data/models.dart';
 import '../../../data/providers.dart';
-import '../../goals/view/goals_sheet.dart';
 import '../../goals/widgets/goal_summary_card.dart';
 import '../providers/stats_calculations.dart';
 import '../widgets/focus_timeline.dart';
@@ -20,7 +19,7 @@ class StatsPage extends ConsumerStatefulWidget {
 
 class _StatsPageState extends ConsumerState<StatsPage> {
   StatsPeriod _period = StatsPeriod.week;
-  DateTime _anchor = DateTime.now();
+  DateTime? _selectedDate;
   int _heatmapYear = DateTime.now().year;
   String? _projectId;
   bool _filterProject = false;
@@ -28,17 +27,19 @@ class _StatsPageState extends ConsumerState<StatsPage> {
   _StatsPageData? _cachedData;
 
   void _move(int delta) {
-    final next = shiftPeriod(_period, _anchor, delta);
-    if (periodRange(_period, next).start.isAfter(DateTime.now())) return;
+    final today = ref.read(activeCivilDayProvider);
+    final next = shiftPeriod(_period, _selectedDate ?? today, delta);
+    final range = periodRange(_period, next);
+    if (range.start.isAfter(today)) return;
     context.haptics.selectionClick();
     setState(() {
-      _anchor = next;
+      _selectedDate = range.contains(today) ? null : next;
       _recordLimit = 30;
     });
   }
 
   String _rangeLabel(BuildContext context, StatsRange range) {
-    final last = range.end.subtract(const Duration(days: 1));
+    final last = DateTime(range.end.year, range.end.month, range.end.day - 1);
     switch (_period) {
       case StatsPeriod.day:
         return context.l10n.messagea39ec421(
@@ -47,7 +48,14 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           (range.start.day).toString(),
         );
       case StatsPeriod.week:
-        return '${range.start.month}.${range.start.day.toString().padLeft(2, '0')} – ${last.month}.${last.day.toString().padLeft(2, '0')}';
+        final dates =
+            '${range.start.month}.${range.start.day.toString().padLeft(2, '0')} – ${last.month}.${last.day.toString().padLeft(2, '0')}';
+        if (_selectedDate == null) {
+          return context.t('本周  $dates', 'This week  $dates');
+        }
+        return range.start.year == ref.read(activeCivilDayProvider).year
+            ? dates
+            : '${range.start.year} · $dates';
       case StatsPeriod.month:
         return context.l10n.messagee17cf874(
           (range.start.year).toString(),
@@ -65,14 +73,14 @@ class _StatsPageState extends ConsumerState<StatsPage> {
     final projects = projectsState.asData?.value ?? <FocusProject>[];
     final tasksState = ref.watch(tasksProvider);
     final tasks = tasksState.asData?.value ?? <FocusTask>[];
-    final now = DateTime.now();
-    final sessions = sessionState.asData?.value ?? const <FocusSession>[];
+    final now = ref.watch(activeCivilDayProvider);
+    final sessions = sessionState.value ?? const <FocusSession>[];
     var data = _cachedData;
     if (data == null || !data.isCurrent(sessions, now)) {
       data = _StatsPageData(sessions, now);
       _cachedData = data;
     }
-    final range = periodRange(_period, _anchor);
+    final range = periodRange(_period, _selectedDate ?? now);
     final periodData = data.period(_period, range);
     final records = periodData.recordsFor(
       projectId: _projectId,
@@ -81,10 +89,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
     final selectedProject = projects
         .where((project) => project.id == _projectId)
         .firstOrNull;
-    final nextEnabled = !periodRange(
-      _period,
-      shiftPeriod(_period, _anchor, 1),
-    ).start.isAfter(now);
+    final nextEnabled = !range.end.isAfter(now);
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
@@ -96,31 +101,26 @@ class _StatsPageState extends ConsumerState<StatsPage> {
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+          padding: LumenLayout.pagePadding(context),
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.l10n.tabStats,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w400,
-                    fontSize: 28,
-                    height: 1.3,
+            LumenPageHeader(
+              title: context.l10n.tabStats,
+              subtitle: context.l10n.copy64ef9563ff,
+              actions: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 176),
+                child: TextButton.icon(
+                  onPressed: () => showGlassSheet<void>(
+                    context,
+                    builder: (_) => const _AllTimeStatsSheet(),
+                  ),
+                  icon: const Icon(Icons.all_inclusive_rounded, size: 18),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(context.t('查看累计', 'View all time')),
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  context.l10n.copy64ef9563ff,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.5,
-                    color: context.muted,
-                  ),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: 24),
             if (sessionState.hasError) ...[
               GlassCard(
                 child: Row(
@@ -135,7 +135,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: LumenLayout.cardGap),
             ],
             if (sessionState.isLoading) ...[
               LinearProgressIndicator(
@@ -143,7 +143,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 color: context.accent,
                 backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: LumenLayout.cardGap),
             ],
             _PeriodPicker(
               selected: _period,
@@ -152,15 +152,13 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 context.haptics.selectionClick();
                 setState(() {
                   _period = period;
+                  if (periodRange(period, _selectedDate ?? now).contains(now)) {
+                    _selectedDate = null;
+                  }
                   _recordLimit = 30;
                 });
               },
-              onAllTime: () => showGlassSheet<void>(
-                context,
-                builder: (_) => const _AllTimeStatsSheet(),
-              ),
             ),
-            const SizedBox(height: 12),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onHorizontalDragEnd: (details) {
@@ -182,16 +180,19 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                         icon: const Icon(Icons.chevron_left_rounded, size: 20),
                       ),
                       Expanded(
-                        child: Text(
-                          _rangeLabel(context, range),
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            _rangeLabel(context, range),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                          ),
                         ),
                       ),
                       IconButton(
@@ -205,43 +206,37 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  _PeriodSummaryCard(
-                    totals: periodData.totals,
-                    sessionCount: periodData.sessionCount,
-                    hasData: sessionState.hasValue,
-                    isLoading: sessionState.isLoading,
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final summary = _PeriodSummaryCard(
+                        totals: periodData.totals,
+                        sessionCount: periodData.sessionCount,
+                        hasData: sessionState.hasValue,
+                      );
+                      final goals = GoalSummaryCard(
+                        statistics: periodData.statistics,
+                      );
+                      if (constraints.maxWidth >= 720) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: LumenLayout.cardGap,
+                          children: [
+                            Expanded(child: summary),
+                            Expanded(child: goals),
+                          ],
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: LumenLayout.cardGap,
+                        children: [summary, goals],
+                      );
+                    },
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.t('目标与徽章', 'Goals & badges'),
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                IconButton.filledTonal(
-                  key: const ValueKey('stats-goals-button'),
-                  tooltip: context.t('查看目标', 'View goals'),
-                  onPressed: () => showGoalsSheet(context),
-                  icon: const Icon(Icons.track_changes_outlined, size: 20),
-                ),
-                IconButton.filledTonal(
-                  key: const ValueKey('stats-badges-button'),
-                  tooltip: context.t('查看徽章', 'View badges'),
-                  onPressed: () => showBadgesSheet(context),
-                  icon: const Icon(Icons.workspace_premium_outlined, size: 20),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            const GoalSummaryCard(),
-            const SizedBox(height: 24),
+            const SizedBox(height: LumenLayout.sectionGap),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onHorizontalDragEnd: (details) {
@@ -251,34 +246,50 @@ class _StatsPageState extends ConsumerState<StatsPage> {
               },
               child: StatsSection(
                 title: context.t('专注趋势', 'Focus trend'),
-                subtitle: context.t(
-                  '轻点柱形，查看当时的记录',
-                  'Tap a bar to view its records',
-                ),
+                subtitle: switch (_period) {
+                  StatsPeriod.day => context.t(
+                    '每小时专注时长，点柱形查看记录',
+                    'Focus by hour. Tap a bar for records.',
+                  ),
+                  StatsPeriod.week || StatsPeriod.month => context.t(
+                    '每天的专注时长，点柱形查看记录',
+                    'Focus by day. Tap a bar for records.',
+                  ),
+                  StatsPeriod.year => context.t(
+                    '每月的专注时长，点柱形查看记录',
+                    'Focus by month. Tap a bar for records.',
+                  ),
+                },
                 child: FocusTrendChart(
                   buckets: periodData.buckets,
                   period: _period,
                   onSelected: (bucket) => showFocusRecords(
                     context,
                     range: StatsRange(bucket.start, bucket.end),
-                    title: _period == StatsPeriod.day
-                        ? '${bucket.start.month}/${bucket.start.day} · ${clockLabel(bucket.start)}'
-                        : context.l10n.message1605cd86(
-                            (bucket.start.month).toString(),
-                            (bucket.start.day).toString(),
-                          ),
+                    title: switch (_period) {
+                      StatsPeriod.day =>
+                        '${bucket.start.month}/${bucket.start.day} · ${clockLabel(bucket.start)}',
+                      StatsPeriod.year => context.l10n.messagee17cf874(
+                        bucket.start.year.toString(),
+                        bucket.start.month.toString(),
+                      ),
+                      _ => context.l10n.message1605cd86(
+                        bucket.start.month.toString(),
+                        bucket.start.day.toString(),
+                      ),
+                    },
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            if (data.hasLegacySessions)
+            const SizedBox(height: LumenLayout.cardGap),
+            if (periodData.hasLegacySessions)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: LumenLayout.titleGap),
                 child: Text(
                   context.t(
                     '旧记录暂停区间未知，分时数据为估算。',
-                    'Older records have unknown pause intervals; their time split is estimated.',
+                    'Time splits are estimated for older records without pause details.',
                   ),
                   style: TextStyle(
                     color: context.muted,
@@ -288,7 +299,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 ),
               ),
             HourlyFocusChart(hours: periodData.hours),
-            const SizedBox(height: 16),
+            const SizedBox(height: LumenLayout.cardGap),
             ProjectShareChart(
               shares: periodData.projectShares,
               projects: projects,
@@ -306,7 +317,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
               }),
               onBack: () => setState(() => _filterProject = false),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: LumenLayout.cardGap),
             AnnualHeatmap(
               year: _heatmapYear,
               values: data.heatmap(_heatmapYear),
@@ -320,14 +331,13 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: LumenLayout.sectionGap),
             Row(
               children: [
                 Expanded(
                   child: Text(
                     context.l10n.copyb1381ce48f,
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
+                    style: LumenLayout.sectionTitle(context),
                   ),
                 ),
                 TextButton.icon(
@@ -337,16 +347,20 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 ),
               ],
             ),
-            if (_filterProject)
+            const SizedBox(height: LumenLayout.titleGap),
+            if (_filterProject) ...[
               Align(
                 alignment: Alignment.centerLeft,
                 child: InputChip(
                   label: Text(
                     selectedProject?.name ?? context.l10n.copy7eb94f2df2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   onDeleted: () => setState(() => _filterProject = false),
                 ),
               ),
+              const SizedBox(height: LumenLayout.titleGap),
+            ],
             if (sessionState.hasValue && records.isEmpty)
               _EmptyRecordsCard(
                 filtered: _filterProject,
@@ -374,17 +388,12 @@ class _StatsPageData {
   _StatsPageData(this.sessions, DateTime now)
     : statistics = FocusStatistics(sessions),
       _timeZoneName = now.timeZoneName,
-      _timeZoneOffset = now.timeZoneOffset {
-    hasLegacySessions = statistics.sessions.any(
-      (session) => session.intervals == null,
-    );
-  }
+      _timeZoneOffset = now.timeZoneOffset;
 
   final List<FocusSession> sessions;
   final FocusStatistics statistics;
   final String _timeZoneName;
   final Duration _timeZoneOffset;
-  late final bool hasLegacySessions;
   final _periods = <StatsPeriod, _PeriodStatistics>{};
   int? _heatmapYear;
   Map<DateTime, int> _heatmap = const {};
@@ -429,6 +438,9 @@ class _PeriodStatistics {
   final FocusTotals totals;
   final int sessionCount;
   final List<FocusSession> records;
+  late final bool hasLegacySessions = records.any(
+    (session) => session.intervals == null,
+  );
   final List<FocusBucket> buckets;
   final List<int> hours;
   final List<ProjectShare> projectShares;
@@ -454,15 +466,10 @@ class _PeriodStatistics {
 }
 
 class _PeriodPicker extends StatelessWidget {
-  const _PeriodPicker({
-    required this.selected,
-    required this.onSelected,
-    required this.onAllTime,
-  });
+  const _PeriodPicker({required this.selected, required this.onSelected});
 
   final StatsPeriod selected;
   final ValueChanged<StatsPeriod> onSelected;
-  final VoidCallback onAllTime;
 
   @override
   Widget build(BuildContext context) {
@@ -472,37 +479,19 @@ class _PeriodPicker extends StatelessWidget {
       context.t('月', 'Month'),
       context.t('年', 'Year'),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LumenSegmentedControl<StatsPeriod>(
-          segments: [
-            for (var index = 0; index < StatsPeriod.values.length; index++)
-              ButtonSegment(
-                value: StatsPeriod.values[index],
-                label: Text(labels[index]),
-              ),
-          ],
-          value: selected,
-          onChanged: onSelected,
-          selectedForegroundColor: context.accent,
-          foregroundColor: context.muted,
-          indicatorColor: context.accent.withValues(alpha: .14),
-        ),
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: onAllTime,
-            icon: Icon(
-              Icons.all_inclusive_rounded,
-              color: context.accent,
-              size: 18,
+    return LumenSegmentedControl<StatsPeriod>(
+      segments: [
+        for (var index = 0; index < StatsPeriod.values.length; index++)
+          ButtonSegment(
+            value: StatsPeriod.values[index],
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(labels[index], maxLines: 1),
             ),
-            label: Text(context.t('查看累计', 'View all time')),
           ),
-        ),
       ],
+      value: selected,
+      onChanged: onSelected,
     );
   }
 }
@@ -512,89 +501,59 @@ class _PeriodSummaryCard extends StatelessWidget {
     required this.totals,
     required this.sessionCount,
     required this.hasData,
-    required this.isLoading,
   });
 
   final FocusTotals totals;
   final int sessionCount;
   final bool hasData;
-  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
-    final average = sessionCount == 0
-        ? null
-        : durationLabel(context, totals.seconds ~/ sessionCount);
-    final duration = !hasData && isLoading
-        ? context.t('加载中…', 'Loading…')
-        : durationLabel(context, totals.seconds);
+    final average = hasData && sessionCount > 0
+        ? durationLabel(context, totals.seconds ~/ sessionCount)
+        : '—';
+    final count = hasData ? sessionCount.toString() : '—';
     return GlassCard(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: context.accent,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                context.t('周期摘要', 'Period summary'),
-                style: TextStyle(
-                  color: context.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: .2,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                flex: 5,
-                child: _SummaryMetric(
-                  label: context.t('专注时长', 'Focus time'),
-                  value: duration,
-                  valueStyle: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(
-                        color: context.fg,
-                        fontWeight: FontWeight.w500,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                ),
-              ),
-              Expanded(
                 flex: 3,
                 child: _SummaryMetric(
-                  label: context.t('专注次数', 'Sessions'),
-                  value: '$sessionCount',
+                  icon: Icons.timer_outlined,
+                  label: context.t('专注时长', 'Focus time'),
+                  value: hasData ? durationLabel(context, totals.seconds) : '—',
                 ),
               ),
+              const SizedBox(width: LumenLayout.cardGap),
               Expanded(
-                flex: 4,
+                flex: 2,
                 child: _SummaryMetric(
-                  label: context.t('单次平均', 'Average'),
-                  value: average ?? '—',
+                  icon: Icons.check_circle_outline_rounded,
+                  label: context.t('完成番茄', 'Pomodoros'),
+                  value: hasData ? totals.pomodoros.toString() : '—',
                 ),
               ),
             ],
           ),
-          if (totals.pomodoros > 0) ...[
-            const SizedBox(height: 14),
-            Text(
-              context.l10n.message0fc646b1(totals.pomodoros.toString()),
-              style: TextStyle(fontSize: 11, color: context.muted),
+          const SizedBox(height: LumenLayout.cardGap),
+          const Divider(height: 1),
+          const SizedBox(height: LumenLayout.rowGap),
+          DefaultTextStyle.merge(
+            style: TextStyle(color: context.muted, fontSize: 12, height: 1.5),
+            child: Wrap(
+              spacing: LumenLayout.cardGap,
+              runSpacing: LumenLayout.subtitleGap,
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                Text(context.t('专注次数  $count', 'Sessions  $count')),
+                Text(context.t('单次平均  $average', 'Average  $average')),
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -603,39 +562,48 @@ class _PeriodSummaryCard extends StatelessWidget {
 
 class _SummaryMetric extends StatelessWidget {
   const _SummaryMetric({
+    required this.icon,
     required this.label,
     required this.value,
-    this.valueStyle,
   });
 
+  final IconData icon;
   final String label;
   final String value;
-  final TextStyle? valueStyle;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: context.muted, fontSize: 11),
-      ),
-      const SizedBox(height: 7),
-      Text(
-        value,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style:
-            valueStyle ??
-            Theme.of(context).textTheme.titleMedium?.copyWith(
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: context.accentText),
+              const SizedBox(width: 6),
+              Text(label, style: TextStyle(color: context.muted, fontSize: 13)),
+            ],
+          ),
+        ),
+        const SizedBox(height: LumenLayout.subtitleGap),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: TextStyle(
               color: context.fg,
-              fontWeight: FontWeight.w500,
+              fontSize: 28,
+              height: 1.3,
+              fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
-      ),
-    ],
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -647,11 +615,14 @@ class _EmptyRecordsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassCard(
-    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 25),
+    padding: const EdgeInsets.symmetric(
+      horizontal: LumenLayout.cardPadding,
+      vertical: LumenLayout.sectionGap,
+    ),
     child: Column(
       children: [
-        Icon(Icons.spa_outlined, color: context.accent, size: 30),
-        const SizedBox(height: 14),
+        Icon(Icons.spa_outlined, color: context.accentText, size: 30),
+        const SizedBox(height: LumenLayout.cardGap),
         Text(
           filtered
               ? context.t(
@@ -662,13 +633,13 @@ class _EmptyRecordsCard extends StatelessWidget {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleSmall,
         ),
-        const SizedBox(height: 7),
+        const SizedBox(height: LumenLayout.subtitleGap),
         Text(
           context.l10n.copy5006b86cfb,
           textAlign: TextAlign.center,
           style: TextStyle(color: context.muted, fontSize: 12, height: 1.6),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: LumenLayout.titleGap),
         TextButton(onPressed: onAdd, child: Text(context.l10n.copy8b3d5bc2b6)),
       ],
     ),
@@ -683,82 +654,59 @@ class _AllTimeStatsSheet extends ConsumerWidget {
     final sessionState = ref.watch(sessionsProvider);
     final projects =
         ref.watch(projectsProvider).asData?.value ?? <FocusProject>[];
-    final sessions = sessionState.asData?.value ?? <FocusSession>[];
+    final sessions = sessionState.value ?? <FocusSession>[];
     final statistics = FocusStatistics(sessions);
     final totals = statistics.totals();
     final records = statistics.records();
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * .84,
-      child: Padding(
+      child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.t('累计专注', 'All time'),
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w500),
+        children: [
+          LumenSheetHeader(
+            title: context.t('累计专注', 'All time'),
+            trailing: IconButton(
+              onPressed: () => showRecordEditor(context),
+              icon: Icon(Icons.add_rounded, color: context.accentText),
+              tooltip: context.l10n.copy723e7e56b1,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (sessionState.isLoading && !sessionState.hasValue)
+            const LinearProgressIndicator(minHeight: 2),
+          if (sessionState.hasError)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(child: Text(context.l10n.copy694eea04f8)),
+                  TextButton(
+                    onPressed: () => ref.invalidate(sessionsProvider),
+                    child: Text(context.t('重试', 'Retry')),
                   ),
-                ),
-                TextButton.icon(
-                  onPressed: () => showRecordEditor(context),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: Text(context.l10n.copy723e7e56b1),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (sessionState.isLoading && !sessionState.hasValue)
-              const LinearProgressIndicator(minHeight: 2),
-            if (sessionState.hasError)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(context.l10n.copy694eea04f8)),
-                    TextButton(
-                      onPressed: () => ref.invalidate(sessionsProvider),
-                      child: Text(context.t('重试', 'Retry')),
-                    ),
-                  ],
-                ),
+                ],
               ),
-            _PeriodSummaryCard(
-              totals: totals,
-              sessionCount: statistics.sessions.length,
-              hasData: sessionState.hasValue,
-              isLoading: sessionState.isLoading,
             ),
-            const SizedBox(height: 14),
-            Text(
-              context.t('全部记录', 'All records'),
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: sessionState.hasValue && records.isEmpty
-                  ? SingleChildScrollView(
-                      child: _EmptyRecordsCard(
-                        filtered: false,
-                        onAdd: () => showRecordEditor(context),
-                      ),
-                    )
-                  : sessionState.hasValue
-                  ? SingleChildScrollView(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: FocusTimeline(
-                        records: records,
-                        projects: projects,
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ),
+          _PeriodSummaryCard(
+            totals: totals,
+            sessionCount: statistics.sessions.length,
+            hasData: sessionState.hasValue,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            context.t('全部记录', 'All records'),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+          if (sessionState.hasValue && records.isEmpty)
+            _EmptyRecordsCard(
+              filtered: false,
+              onAdd: () => showRecordEditor(context),
+            )
+          else if (records.isNotEmpty)
+            FocusTimeline(records: records, projects: projects),
+        ],
       ),
     );
   }

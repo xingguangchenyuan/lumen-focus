@@ -65,9 +65,9 @@ class FocusRecordTile extends ConsumerWidget {
         ? session.taskTitle!
         : context.l10n.copy7eb94f2df2;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.only(bottom: LumenLayout.rowGap),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(LumenLayout.compactRadius),
         child: Slidable(
           key: ValueKey(session.id),
           endActionPane: ActionPane(
@@ -78,20 +78,23 @@ class FocusRecordTile extends ConsumerWidget {
                 onPressed: (_) => showRecordEditor(context, session: session),
                 icon: Icons.edit_outlined,
                 label: context.l10n.copyed035142dc,
-                backgroundColor: context.accent.withValues(alpha: .8),
+                backgroundColor: context.accent,
                 foregroundColor: Theme.of(context).colorScheme.onPrimary,
               ),
               SlidableAction(
                 onPressed: (_) => deleteFocusRecord(context, ref, session),
                 icon: Icons.delete_outline_rounded,
                 label: context.l10n.copy6cba6a2c08,
-                backgroundColor: const Color(0xFFAB514E),
-                foregroundColor: Colors.white,
+                backgroundColor: context.danger,
+                foregroundColor: Theme.of(context).colorScheme.onError,
               ),
             ],
           ),
-          child: GlassCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          child: GlassCard.compact(
+            padding: const EdgeInsets.symmetric(
+              horizontal: LumenLayout.cardPadding,
+              vertical: 12,
+            ),
             onTap: () => showRecordEditor(context, session: session),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,21 +133,23 @@ class FocusRecordTile extends ConsumerWidget {
                           Text(
                             durationLabel(context, session.actualSeconds),
                             style: TextStyle(
-                              color: context.accent,
+                              color: context.accentText,
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: LumenLayout.subtitleGap),
                       Text(
                         '${clockLabel(session.startedAt)} – ${clockLabel(session.endedAt)}${sameDay(session.startedAt, session.endedAt) ? '' : context.l10n.copyeb2f42ff32}${project == null ? '' : '  ·  ${project.name}'}',
                         style: TextStyle(fontSize: 11, color: context.muted),
                       ),
                       if (session.intervals == null)
                         Padding(
-                          padding: const EdgeInsets.only(top: 5),
+                          padding: const EdgeInsets.only(
+                            top: LumenLayout.subtitleGap,
+                          ),
                           child: Text(
                             context.t(
                               '暂停区间未知，分时估算',
@@ -157,7 +162,7 @@ class FocusRecordTile extends ConsumerWidget {
                           ),
                         ),
                       if (session.note.isNotEmpty) ...[
-                        const SizedBox(height: 7),
+                        const SizedBox(height: LumenLayout.titleGap),
                         Text(
                           session.note,
                           maxLines: 2,
@@ -171,7 +176,9 @@ class FocusRecordTile extends ConsumerWidget {
                       ],
                       if (session.rating != null || !session.completed)
                         Padding(
-                          padding: const EdgeInsets.only(top: 6),
+                          padding: const EdgeInsets.only(
+                            top: LumenLayout.subtitleGap,
+                          ),
                           child: Row(
                             children: [
                               if (session.rating != null)
@@ -180,7 +187,7 @@ class FocusRecordTile extends ConsumerWidget {
                                   (_) => Icon(
                                     Icons.star_rounded,
                                     size: 11,
-                                    color: context.accent.withValues(alpha: .8),
+                                    color: context.accentText,
                                   ),
                                 ),
                               if (!session.completed)
@@ -226,8 +233,9 @@ class FocusTimeline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final day in days) ...[
+          if (day != days.first) const SizedBox(height: LumenLayout.cardGap),
           Padding(
-            padding: const EdgeInsets.only(top: 14, bottom: 12, left: 2),
+            padding: const EdgeInsets.only(bottom: LumenLayout.titleGap),
             child: Row(
               children: [
                 Container(
@@ -299,21 +307,14 @@ class _FocusRecordsSheet extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  tooltip: context.l10n.copyf2a820f96a,
-                  onPressed: () =>
-                      showRecordEditor(context, initialDate: range.start),
-                  icon: Icon(Icons.add_rounded, color: context.accent),
-                ),
-              ],
+            child: LumenSheetHeader(
+              title: title,
+              trailing: IconButton(
+                tooltip: context.l10n.copyf2a820f96a,
+                onPressed: () =>
+                    showRecordEditor(context, initialDate: range.start),
+                icon: Icon(Icons.add_rounded, color: context.accentText),
+              ),
             ),
           ),
           Expanded(

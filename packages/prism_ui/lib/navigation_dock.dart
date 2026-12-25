@@ -514,11 +514,13 @@ class NavigationDock extends StatelessWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onSelected,
+    this.glassTint,
   });
 
   final List<NavigationDockDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final Color? glassTint;
 
   static double heightOf(BuildContext context) {
     return _barHeight +
@@ -581,6 +583,7 @@ class NavigationDock extends StatelessWidget {
                       destinations: destinations,
                       selectedIndex: selectedIndex,
                       onSelected: onSelected,
+                      glassTint: glassTint,
                     ),
                   ),
                 ),
@@ -734,11 +737,13 @@ class FloatingNavigationBar extends StatefulWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onSelected,
+    this.glassTint,
   });
 
   final List<NavigationDockDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final Color? glassTint;
 
   @override
   State<FloatingNavigationBar> createState() => _FloatingNavigationBarState();
@@ -1169,7 +1174,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final bar = _DockSurface(
       glass: glass,
       style: LiquidGlassStyle.pill(colorScheme)
-          .scale(LiquidGlassScope.strengthOf(context)),
+          .scale(LiquidGlassScope.strengthOf(context))
+          .copyWith(tint: widget.glassTint),
       glow: _touchGlow,
       child: DecoratedBox(
         decoration: ShapeDecoration(

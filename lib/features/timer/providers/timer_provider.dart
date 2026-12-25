@@ -917,16 +917,22 @@ class TimerController extends Notifier<TimerState> {
     return true;
   });
 
-  Future<bool> saveReview({required String note, int? rating}) =>
-      _run(() async {
-        await _flushCompletion();
-        final completion = state.settlement;
-        if (completion == null) return false;
-        final reviewed = completion.withReview(note, rating);
-        await _writer.review(reviewed.toSession());
-        await _commit(state.copyWith(settlement: reviewed, error: null));
-        return true;
-      });
+  Future<bool> saveReview({
+    required String note,
+    int? rating,
+    String? sessionId,
+  }) => _run(() async {
+    await _flushCompletion();
+    final completion = state.settlement;
+    if (completion == null ||
+        (sessionId != null && completion.id != sessionId)) {
+      return false;
+    }
+    final reviewed = completion.withReview(note, rating);
+    await _writer.review(reviewed.toSession());
+    await _commit(state.copyWith(settlement: reviewed, error: null));
+    return true;
+  });
 
   Future<bool> startBreak() => _run(() async {
     await _flushCompletion();

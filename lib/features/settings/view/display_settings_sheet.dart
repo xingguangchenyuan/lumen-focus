@@ -18,9 +18,9 @@ class _DisplaySettingsSheetState extends ConsumerState<DisplaySettingsSheet> {
   String? _error;
 
   Future<void> _update(AppSettings Function(AppSettings) change) async {
+    if (_error != null) setState(() => _error = null);
     try {
       await ref.read(settingsProvider.notifier).update(change);
-      if (mounted) setState(() => _error = null);
     } catch (_) {
       if (mounted) {
         setState(() => _error = context.l10n.copye51b5449e5);
@@ -34,6 +34,7 @@ class _DisplaySettingsSheetState extends ConsumerState<DisplaySettingsSheet> {
     final glassEnabled = settings.glassQuality != GlassQuality.off;
     return SettingsSheetLayout(
       title: context.l10n.copy07b7d7a07a,
+      error: _error,
       subtitle: context.l10n.copya5cdd9b1f6,
       children: [
         GlassCard(
@@ -145,36 +146,16 @@ class _DisplaySettingsSheetState extends ConsumerState<DisplaySettingsSheet> {
           },
           onChanged: (value) => _update((s) => s.copyWith(glassQuality: value)),
         ),
-        SettingsGroupLabel(context.t('液态玻璃强度', 'Liquid glass strength')),
-        Row(
-          children: [
-            Expanded(
-              child: Slider(
-                value: settings.glassStrength,
-                min: .2,
-                max: 1,
-                divisions: 16,
-                label: '${(settings.glassStrength * 100).round()}%',
-                onChanged: glassEnabled
-                    ? (value) =>
-                          _update((s) => s.copyWith(glassStrength: value))
-                    : null,
-              ),
-            ),
-            SizedBox(
-              width: 46,
-              child: Text(
-                '${(settings.glassStrength * 100).round()}%',
-                textAlign: TextAlign.end,
-                style: TextStyle(
-                  color: glassEnabled
-                      ? context.muted
-                      : Theme.of(context).disabledColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ],
+        SettingsSlider(
+          title: context.t('液态玻璃强度', 'Liquid glass strength'),
+          value: settings.glassStrength,
+          min: .2,
+          max: 1,
+          divisions: 16,
+          valueLabel: (value) => '${(value * 100).round()}%',
+          onChanged: glassEnabled
+              ? (value) => _update((s) => s.copyWith(glassStrength: value))
+              : null,
         ),
         SettingsGroupLabel(context.l10n.copy310f459270),
         SettingsChoices<String?>(
@@ -186,7 +167,6 @@ class _DisplaySettingsSheetState extends ConsumerState<DisplaySettingsSheet> {
           },
           onChanged: (value) => _update((s) => s.copyWith(locale: value)),
         ),
-        if (_error != null) SettingsMessage(_error!, error: true),
       ],
     );
   }

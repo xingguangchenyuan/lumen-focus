@@ -16,9 +16,11 @@ class LumenTokens extends ThemeExtension<LumenTokens> {
     required this.line,
     required this.shadow,
     required this.accent,
+    required this.accentText,
     required this.accentSoft,
     required this.onAccent,
     required this.rest,
+    required this.restText,
     required this.restSoft,
     required this.onRest,
     required this.danger,
@@ -42,9 +44,11 @@ class LumenTokens extends ThemeExtension<LumenTokens> {
   final Color line;
   final Color shadow;
   final Color accent;
+  final Color accentText;
   final Color accentSoft;
   final Color onAccent;
   final Color rest;
+  final Color restText;
   final Color restSoft;
   final Color onRest;
   final Color danger;
@@ -66,19 +70,21 @@ class LumenTokens extends ThemeExtension<LumenTokens> {
     surface: Color(0xfffffdf8),
     surfaceMuted: Color(0xfff4f0e7),
     ink: Color(0xff2b2a26),
-    muted: Color(0xff6f6a60),
+    muted: Color(0xff5b564c),
     faint: Color(0x1f2b2a26),
     line: Color(0x1a2b2a26),
     shadow: Color(0x142b2a26),
     accent: Color(0xffd97757),
+    accentText: Color(0xff8f4027),
     accentSoft: Color(0xfff6d9cc),
-    onAccent: Color(0xff2b2a26),
+    onAccent: nightInk,
     rest: Color(0xff8fafc7),
+    restText: Color(0xff345771),
     restSoft: Color(0xffdce7ef),
     onRest: Color(0xff2b2a26),
-    danger: Color(0xffb14a3e),
+    danger: Color(0xff97392d),
     dangerSoft: Color(0xfff5d6d1),
-    glass: Color(0xb8fffdf8),
+    glass: Color(0xdcfffdf8),
     glassBorder: Color(0x8cffffff),
     scrim: Color(0x592b2a26),
     ambientPeach: Color(0xfff3d9c9),
@@ -93,19 +99,21 @@ class LumenTokens extends ThemeExtension<LumenTokens> {
     surface: Color(0xff2a2723),
     surfaceMuted: Color(0xff24211e),
     ink: Color(0xfff4efe6),
-    muted: Color(0xffb9b2a6),
+    muted: Color(0xffc7c0b4),
     faint: Color(0x1ff4efe6),
     line: Color(0x1af4efe6),
     shadow: Color(0x4d000000),
     accent: Color(0xffe08a6a),
+    accentText: Color(0xfff6ac8c),
     accentSoft: Color(0xff4a3128),
     onAccent: Color(0xff1f1d1a),
     rest: Color(0xff9bb8cc),
+    restText: Color(0xffb7d4e8),
     restSoft: Color(0xff2c3b45),
     onRest: Color(0xff1f1d1a),
-    danger: Color(0xffe07a6a),
+    danger: Color(0xfff9a393),
     dangerSoft: Color(0xff4a2a27),
-    glass: Color(0xb82a2723),
+    glass: Color(0xdc2a2723),
     glassBorder: Color(0x1affffff),
     scrim: Color(0x8c000000),
     ambientPeach: Color(0xff3a2e28),
@@ -145,7 +153,9 @@ class LumenTokens extends ThemeExtension<LumenTokens> {
           ? LumenTokens.light.surface
           : LumenTokens.dark.surface,
       onInverseSurface: dark ? dawnInk : nightMist,
-      inversePrimary: dark ? LumenTokens.light.accent : LumenTokens.dark.accent,
+      inversePrimary: dark
+          ? LumenTokens.light.accentText
+          : LumenTokens.dark.accentText,
     );
   }
 
@@ -160,9 +170,11 @@ class LumenTokens extends ThemeExtension<LumenTokens> {
     Color? line,
     Color? shadow,
     Color? accent,
+    Color? accentText,
     Color? accentSoft,
     Color? onAccent,
     Color? rest,
+    Color? restText,
     Color? restSoft,
     Color? onRest,
     Color? danger,
@@ -185,9 +197,11 @@ class LumenTokens extends ThemeExtension<LumenTokens> {
     line: line ?? this.line,
     shadow: shadow ?? this.shadow,
     accent: accent ?? this.accent,
+    accentText: accentText ?? this.accentText,
     accentSoft: accentSoft ?? this.accentSoft,
     onAccent: onAccent ?? this.onAccent,
     rest: rest ?? this.rest,
+    restText: restText ?? this.restText,
     restSoft: restSoft ?? this.restSoft,
     onRest: onRest ?? this.onRest,
     danger: danger ?? this.danger,
@@ -215,9 +229,11 @@ class LumenTokens extends ThemeExtension<LumenTokens> {
       line: Color.lerp(line, other.line, t)!,
       shadow: Color.lerp(shadow, other.shadow, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
+      accentText: Color.lerp(accentText, other.accentText, t)!,
       accentSoft: Color.lerp(accentSoft, other.accentSoft, t)!,
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
       rest: Color.lerp(rest, other.rest, t)!,
+      restText: Color.lerp(restText, other.restText, t)!,
       restSoft: Color.lerp(restSoft, other.restSoft, t)!,
       onRest: Color.lerp(onRest, other.onRest, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
@@ -235,5 +251,9 @@ class LumenTokens extends ThemeExtension<LumenTokens> {
 }
 
 extension LumenTokenContext on BuildContext {
-  LumenTokens get lumen => LumenTokens.maybeOf(this) ?? LumenTokens.light;
+  LumenTokens get lumen =>
+      LumenTokens.maybeOf(this) ??
+      (Theme.of(this).brightness == Brightness.dark
+          ? LumenTokens.dark
+          : LumenTokens.light);
 }

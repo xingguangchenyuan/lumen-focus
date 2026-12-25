@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:lumen_focus/data/database.dart';
@@ -21,6 +22,13 @@ class CompletionRepository extends FocusRepository {
   final deletions = <List<String>>[];
   Completer<void>? beforeDeletion;
   bool failDeletion = false;
+  Future<void> Function(FocusProject)? beforeSaveProject;
+
+  @override
+  Future<void> saveProject(FocusProject project) async {
+    await beforeSaveProject?.call(project);
+    await super.saveProject(project);
+  }
 
   @override
   Future<void> deleteTasks(List<String> ids) async {
@@ -280,6 +288,74 @@ void main() {
       await harness.close(tester);
     }
   });
+
+  testWidgets(
+    'long task details stay clear of actions on a narrow screen at 1.3x',
+    (tester) async {
+      const project = FocusProject(id: 'study', name: '高等数学与线性代数期末复习计划');
+      final task = dailyTask('narrow').copyWith(
+        title: List.filled(10, '阅读并整理本章学习笔记').join(),
+        projectId: project.id,
+        priority: TaskPriority.high,
+        reminderAt: currentCivilDay.add(const Duration(hours: 9)),
+        note: '整理易错题',
+        completedPomodoros: 12,
+        estimatedPomodoros: 24,
+      );
+      final harness = await openTasks(
+        tester,
+        [task],
+        projects: [project],
+        locale: 'zh',
+      );
+      try {
+        tester.view.physicalSize = const Size(320, 640);
+        await pumpTasks(tester);
+        final card = find.byKey(const ValueKey('slide-narrow'));
+        await tester.ensureVisible(card);
+        await pumpTasks(tester);
+        Finder withinCard(Finder finder) =>
+            find.descendant(of: card, matching: finder);
+        final title = withinCard(find.text(task.title));
+        final due = withinCard(
+          find.text(DateFormat.MMMd('zh').format(task.dueAt!)),
+        );
+        final projectName = withinCard(find.text(project.name));
+        final recurrence = withinCard(find.text('每天'));
+        final start = withinCard(find.byTooltip('开始此任务的专注'));
+        final more = find.byKey(const ValueKey('task-more-narrow'));
+        final handle = withinCard(find.byType(ReorderableDragStartListener));
+
+        expect(tester.widget<Text>(title).maxLines, 2);
+        expect(tester.getRect(title).bottom, lessThan(tester.getRect(due).top));
+        expect(
+          tester.getRect(projectName).bottom,
+          lessThan(tester.getRect(recurrence).top),
+        );
+        expect(withinCard(find.textContaining('下次')), findsOneWidget);
+        expect(
+          withinCard(find.byIcon(Icons.notifications_none_rounded)),
+          findsOneWidget,
+        );
+        expect(withinCard(find.byIcon(Icons.notes_rounded)), findsOneWidget);
+        expect(withinCard(find.text('12/24')), findsOneWidget);
+        expect(
+          tester.getRect(card).bottom,
+          lessThanOrEqualTo(tester.getRect(find.byType(FloatingActionButton)).top),
+        );
+        for (final action in [start, more, handle]) {
+          expect(action.hitTestable(), findsOneWidget);
+          expect(
+            tester.getRect(action).left,
+            greaterThan(tester.getRect(title).right),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      } finally {
+        await harness.close(tester);
+      }
+    },
+  );
 
   testWidgets(
     'Chinese completion confirmation fits a long title at large text',

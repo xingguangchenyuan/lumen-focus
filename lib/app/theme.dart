@@ -38,6 +38,7 @@ ThemeData lumenTheme(WallpaperPalette? palette, bool isBreak, ThemeMode mode) {
     fontWeight: weight,
   );
 
+  final disabledFill = Color.alphaBlend(tokens.faint, tokens.surface);
   final theme = ThemeData(
     useMaterial3: true,
     colorScheme: colors,
@@ -52,16 +53,63 @@ ThemeData lumenTheme(WallpaperPalette? palette, bool isBreak, ThemeMode mode) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        disabledForegroundColor: tokens.muted,
+        disabledBackgroundColor: disabledFill,
         minimumSize: const Size(48, 52),
         padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: tokens.accentText,
+        disabledForegroundColor: tokens.muted,
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: tokens.accentText,
+        disabledForegroundColor: tokens.muted,
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: tokens.surfaceMuted,
+      selectedColor: tokens.accentSoft,
+      secondarySelectedColor: tokens.accentSoft,
+      disabledColor: disabledFill,
+      checkmarkColor: tokens.accentText,
+      labelStyle: body(14, 1.43, FontWeight.w500).copyWith(
+        color: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return tokens.muted;
+          if (states.contains(WidgetState.selected)) return tokens.accentText;
+          return tokens.ink;
+        }),
+      ),
+      side: WidgetStateBorderSide.resolveWith(
+        (states) => BorderSide(
+          color:
+              states.contains(WidgetState.selected) &&
+                  !states.contains(WidgetState.disabled)
+              ? tokens.accentText.withValues(alpha: .55)
+              : tokens.line,
+        ),
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    listTileTheme: ListTileThemeData(
+      selectedColor: tokens.accentText,
+      selectedTileColor: tokens.accentSoft,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    datePickerTheme: DatePickerThemeData(
+      todayForegroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? tokens.onAccent
+            : tokens.accentText,
+      ),
+      todayBorder: BorderSide(color: tokens.accentText),
     ),
     popupMenuTheme: PopupMenuThemeData(
       // Keep overflow menus in the same soft, floating layer as LumenGlass
@@ -77,9 +125,11 @@ ThemeData lumenTheme(WallpaperPalette? palette, bool isBreak, ThemeMode mode) {
       shadowColor: tokens.shadow,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final disabled = states.contains(WidgetState.disabled);
-        return body(14, 1.43, FontWeight.w500).copyWith(
-          color: disabled ? foreground.withValues(alpha: .38) : foreground,
-        );
+        return body(
+          14,
+          1.43,
+          FontWeight.w500,
+        ).copyWith(color: disabled ? tokens.muted : foreground);
       }),
     ),
     bottomSheetTheme: BottomSheetThemeData(
@@ -95,6 +145,16 @@ ThemeData lumenTheme(WallpaperPalette? palette, bool isBreak, ThemeMode mode) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: tokens.surfaceMuted,
+      hintStyle: TextStyle(color: tokens.muted),
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+        (states) => TextStyle(
+          color: states.contains(WidgetState.error)
+              ? tokens.danger
+              : states.contains(WidgetState.focused)
+              ? tokens.accentText
+              : tokens.muted,
+        ),
+      ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
@@ -102,7 +162,7 @@ ThemeData lumenTheme(WallpaperPalette? palette, bool isBreak, ThemeMode mode) {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
-        borderSide: BorderSide(color: colors.primary),
+        borderSide: BorderSide(color: tokens.accentText),
       ),
     ),
     snackBarTheme: SnackBarThemeData(

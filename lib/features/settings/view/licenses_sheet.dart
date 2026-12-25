@@ -260,23 +260,7 @@ class _LicenseHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(24, 10, 14, 8),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: Theme.of(context).textTheme.headlineSmall,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        IconButton(
-          tooltip: context.l10n.copyfbd8cee012,
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close_rounded),
-        ),
-      ],
-    ),
+    child: LumenSheetHeader(title: title),
   );
 }
 
@@ -448,7 +432,7 @@ class _LicenseText extends StatelessWidget {
               'Included: ${packages.join(', ')}',
             ),
             style: TextStyle(
-              color: context.muted.withValues(alpha: .8),
+              color: context.muted,
               fontSize: 11,
               height: 1.6,
             ),

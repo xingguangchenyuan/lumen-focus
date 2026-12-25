@@ -182,7 +182,7 @@ class _DataBackupSheetState extends ConsumerState<DataBackupSheet> {
                 icon,
                 color: danger
                     ? Theme.of(context).colorScheme.error
-                    : context.accent,
+                    : context.accentText,
                 size: 22,
               ),
               const SizedBox(width: 14),
@@ -224,152 +224,155 @@ class _DataBackupSheetState extends ConsumerState<DataBackupSheet> {
   Widget build(BuildContext context) {
     final pending = _pending;
     final phrase = context.l10n.copy5a40d51e65;
-    return PopScope(
-      canPop: !_busy,
-      child: SettingsSheetLayout(
-        title: context.l10n.copyf8574dcd1a,
-        subtitle: context.l10n.copy965a990ca4,
-        children: [
-          if (pending != null) ...[
-            GlassCard(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.inventory_2_outlined,
-                    color: context.accent,
-                    size: 28,
+    return SettingsSheetLayout(
+      busy: _busy,
+      error: _error,
+      title: context.l10n.copyf8574dcd1a,
+      subtitle: context.l10n.copy965a990ca4,
+      children: [
+        if (pending != null) ...[
+          GlassCard(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.inventory_2_outlined,
+                  color: context.accentText,
+                  size: 28,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  context.l10n.copy756c8536e5,
+                  style: TextStyle(
+                    color: context.fg,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
                   ),
-                  const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  context.l10n.message184db490(
+                    (pending.taskCount).toString(),
+                    (pending.sessionCount).toString(),
+                    (pending.goalCount).toString(),
+                  ),
+                  style: TextStyle(color: context.muted, height: 1.6),
+                ),
+                if (pending.settings == null) ...[
+                  const SizedBox(height: 10),
                   Text(
-                    context.l10n.copy756c8536e5,
+                    context.l10n.copy2afc48fea7,
                     style: TextStyle(
-                      color: context.fg,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
+                      color: context.muted,
+                      fontSize: 12,
+                      height: 1.5,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    context.l10n.message184db490((pending.taskCount).toString(), (pending.sessionCount).toString(), (pending.goalCount).toString()),
-                    style: TextStyle(color: context.muted, height: 1.6),
-                  ),
-                  if (pending.settings == null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      context.l10n.copy2afc48fea7,
-                      style: TextStyle(
-                        color: context.muted,
-                        fontSize: 12,
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
-            SettingsMessage(context.l10n.copy059744f988),
-            FilledButton.icon(
-              onPressed: _busy ? null : _restore,
-              icon: const Icon(Icons.restore_rounded, size: 18),
-              label: Text(context.l10n.copya71d0f39c2),
+          ),
+          SettingsMessage(context.l10n.copy059744f988),
+          FilledButton.icon(
+            onPressed: _busy ? null : _restore,
+            icon: const Icon(Icons.restore_rounded, size: 18),
+            label: Text(context.l10n.copya71d0f39c2),
+          ),
+          TextButton(
+            onPressed: _busy ? null : () => setState(() => _pending = null),
+            child: Text(context.l10n.copyb0f25cbc8d),
+          ),
+        ] else if (_clearMode) ...[
+          Icon(
+            Icons.delete_outline_rounded,
+            color: Theme.of(context).colorScheme.error,
+            size: 36,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            context.l10n.copy40503e1076,
+            style: TextStyle(
+              color: context.fg,
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
             ),
-            TextButton(
-              onPressed: _busy ? null : () => setState(() => _pending = null),
-              child: Text(context.l10n.copyb0f25cbc8d),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            context.l10n.copyd0bad83755,
+            style: TextStyle(color: context.muted, height: 1.6),
+          ),
+          const SizedBox(height: 22),
+          TextField(
+            controller: _confirmation,
+            enabled: !_busy,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: context.l10n.messagecd789900((phrase).toString()),
+              border: const OutlineInputBorder(),
             ),
-          ] else if (_clearMode) ...[
-            Icon(
-              Icons.delete_outline_rounded,
-              color: Theme.of(context).colorScheme.error,
-              size: 36,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
             ),
-            const SizedBox(height: 16),
-            Text(
-              context.l10n.copy40503e1076,
-              style: TextStyle(
-                color: context.fg,
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              context.l10n.copyd0bad83755,
-              style: TextStyle(color: context.muted, height: 1.6),
-            ),
-            const SizedBox(height: 22),
-            TextField(
-              controller: _confirmation,
-              enabled: !_busy,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: context.l10n.messagecd789900((phrase).toString()),
-                border: const OutlineInputBorder(),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-              ),
-              onPressed: _busy || _confirmation.text != phrase ? null : _clear,
-              child: Text(context.l10n.copy1f3c1e04da),
-            ),
-            TextButton(
-              onPressed: _busy
-                  ? null
-                  : () {
-                      _confirmation.clear();
-                      setState(() => _clearMode = false);
-                    },
-              child: Text(context.l10n.copy8253f925af),
-            ),
-          ] else ...[
-            _action(
-              Icons.download_rounded,
-              context.l10n.copy4fd6c9ba24,
-              context.l10n.copy81185e4a64,
-              () => _export(),
-            ),
-            _action(
-              Icons.ios_share_rounded,
-              context.l10n.copy245fed3ecc,
-              context.l10n.copye3140e5153,
-              () => _export(share: true),
-            ),
-            _action(
-              Icons.upload_rounded,
-              context.l10n.copy2c18f341b4,
-              context.l10n.copy7a1eac1369,
-              _pickImport,
-            ),
-            const SizedBox(height: 18),
-            _action(
-              Icons.delete_outline_rounded,
-              context.l10n.copy5e03588964,
-              context.l10n.copyfc7ea30a1b,
-              () => setState(() => _clearMode = true),
-              danger: true,
-            ),
-            SettingsMessage(context.l10n.copy9730a72f4d),
-          ],
-          if (_busy) ...[
-            const SizedBox(height: 16),
-            LinearProgressIndicator(color: context.accent, minHeight: 2),
-            const SizedBox(height: 8),
-            Text(
-              context.l10n.copy3dbf6536af,
-              style: TextStyle(color: context.muted, fontSize: 12),
-            ),
-          ],
-          if (_status != null) SettingsMessage(_status!),
-          if (_error != null) SettingsMessage(_error!, error: true),
+            onPressed: _busy || _confirmation.text != phrase ? null : _clear,
+            child: Text(context.l10n.copy1f3c1e04da),
+          ),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () {
+                    _confirmation.clear();
+                    setState(() => _clearMode = false);
+                  },
+            child: Text(context.l10n.copy8253f925af),
+          ),
+        ] else ...[
+          _action(
+            Icons.download_rounded,
+            context.l10n.copy4fd6c9ba24,
+            context.l10n.copy81185e4a64,
+            () => _export(),
+          ),
+          _action(
+            Icons.ios_share_rounded,
+            context.l10n.copy245fed3ecc,
+            context.l10n.copye3140e5153,
+            () => _export(share: true),
+          ),
+          _action(
+            Icons.upload_rounded,
+            context.l10n.copy2c18f341b4,
+            context.l10n.copy7a1eac1369,
+            _pickImport,
+          ),
+          const SizedBox(height: 18),
+          _action(
+            Icons.delete_outline_rounded,
+            context.l10n.copy5e03588964,
+            context.l10n.copyfc7ea30a1b,
+            () => setState(() => _clearMode = true),
+            danger: true,
+          ),
+          SettingsMessage(context.l10n.copy9730a72f4d),
         ],
-      ),
+        if (_busy) ...[
+          const SizedBox(height: 16),
+          LinearProgressIndicator(color: context.accent, minHeight: 2),
+          const SizedBox(height: 8),
+          Text(
+            context.l10n.copy3dbf6536af,
+            style: TextStyle(color: context.muted, fontSize: 12),
+          ),
+        ],
+        if (_status != null) SettingsMessage(_status!),
+      ],
     );
   }
 }

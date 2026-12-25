@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumen_focus/core/ui.dart';
 import 'package:lumen_focus/data/models.dart';
 import 'package:lumen_focus/data/providers.dart';
 import 'package:lumen_focus/data/repository.dart';
@@ -28,6 +29,7 @@ class MemoryRepository extends Fake implements FocusRepository {
   final scheduleChanges = StreamController<List<FocusSchedule>>.broadcast();
   FocusSession? savedSession;
   FocusSession? restoredSession;
+  Future<void> Function(FocusGoal)? beforeSaveGoal;
 
   @override
   Future<({List<FocusSession> sessions, List<FocusGoal> goals})>
@@ -76,6 +78,7 @@ class MemoryRepository extends Fake implements FocusRepository {
 
   @override
   Future<void> saveGoal(FocusGoal goal) async {
+    if (beforeSaveGoal != null) await beforeSaveGoal!(goal);
     goals = [...goals.where((item) => item.id != goal.id), goal];
     goalChanges.add(goals);
   }
@@ -137,6 +140,7 @@ Future<void> mount(
   SharedPreferences preferences, {
   double scale = 1.3,
   Brightness brightness = Brightness.dark,
+  DateTime? today,
 }) async {
   tester.view.physicalSize = const Size(360, 800);
   tester.view.devicePixelRatio = 1;
@@ -147,6 +151,7 @@ Future<void> mount(
       overrides: [
         repositoryProvider.overrideWithValue(repository),
         preferencesProvider.overrideWithValue(preferences),
+        if (today != null) calendarClockProvider.overrideWithValue(() => today),
       ],
       child: MaterialApp(
         theme: ThemeData(
@@ -215,6 +220,127 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'weekly totals follow the selected period while goals track today and this week',
+    (tester) async {
+      final today = DateTime(2026, 11, 19);
+      repository.sessions = [
+        makeSession(start: today.add(const Duration(hours: 8))),
+        makeSession(
+          start: today.add(const Duration(hours: 9)),
+          seconds: 600,
+        ).copyWith(id: 'partial', completed: false),
+        makeSession(
+          start: today.add(const Duration(hours: 10)),
+          seconds: 300,
+        ).copyWith(id: 'break', phase: TimerPhase.shortBreak),
+        makeSession(
+          start: DateTime(2026, 11, 18, 9),
+          seconds: 900,
+        ).copyWith(id: 'yesterday'),
+        makeSession(
+          start: DateTime(2026, 11, 12, 9),
+          seconds: 7200,
+        ).copyWith(id: 'last-week', completed: false),
+      ];
+      repository.goals = const [
+        FocusGoal(id: 'daily', kind: GoalKind.dailyPomodoros, target: 4),
+        FocusGoal(id: 'weekly', kind: GoalKind.weeklyMinutes, target: 100),
+      ];
+      await mount(
+        tester,
+        const StatsPage(),
+        repository,
+        preferences,
+        today: today,
+      );
+
+      final summary = find.widgetWithText(GlassCard, 'Pomodoros');
+      Finder metric(String text) =>
+          find.descendant(of: summary, matching: find.text(text));
+      void expectCurrentGoals() {
+        expect(find.text('Pomodoros today'), findsOneWidget);
+        expect(find.text('1 / 4'), findsOneWidget);
+        expect(find.text('Focus this week'), findsOneWidget);
+        expect(find.text('50 / 100 min'), findsOneWidget);
+        for (final (id, fraction) in [('daily', .25), ('weekly', .5)]) {
+          final bar = find.byKey(ValueKey('goal-progress-$id'));
+          expect(tester.widget<LinearProgressIndicator>(bar).value, fraction);
+        }
+      }
+
+      expect(metric('50 min'), findsOneWidget);
+      expect(metric('2'), findsOneWidget);
+      expectCurrentGoals();
+
+      await tester.tap(find.byTooltip('Previous period'));
+      await tester.pumpAndSettle();
+      expect(metric('2 hr'), findsOneWidget);
+      expect(metric('0'), findsOneWidget);
+      expectCurrentGoals();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('trend axis labels show minutes or hours for the full scale', (
+    tester,
+  ) async {
+    for (final (minutes, tick) in [(25, '10 min'), (120, '1 h')]) {
+      final stats = FocusStatistics([makeSession(seconds: minutes * 60)]);
+      await mount(
+        tester,
+        FocusTrendChart(
+          buckets: stats.buckets(
+            StatsPeriod.week,
+            stats.sessions.single.startedAt,
+          ),
+          period: StatsPeriod.week,
+          onSelected: (_) {},
+        ),
+        repository,
+        preferences,
+      );
+      expect(find.text(tick), findsOneWidget);
+    }
+  });
+
+  testWidgets('trend buckets expose durations and actions to screen readers', (
+    tester,
+  ) async {
+    final semanticsHandle = tester.ensureSemantics();
+    final date = DateTime(2026, 11, 19, 8);
+    final stats = FocusStatistics([makeSession(start: date)]);
+    final buckets = stats.buckets(StatsPeriod.week, date);
+    FocusBucket? selected;
+    await mount(
+      tester,
+      FocusTrendChart(
+        buckets: buckets,
+        period: StatsPeriod.week,
+        onSelected: (bucket) => selected = bucket,
+      ),
+      repository,
+      preferences,
+    );
+
+    final chart = find.byKey(const ValueKey('focus-trend-accessibility'));
+    final semantics = tester.widget<Semantics>(chart);
+    final data = tester.getSemantics(chart).getSemanticsData();
+    expect(data.label, contains('Focus duration chart'));
+    expect(data.customSemanticsActionIds, hasLength(buckets.length));
+    final actions = semantics.properties.customSemanticsActions!;
+    expect(actions, hasLength(buckets.length));
+    final point = buckets.singleWhere((bucket) => bucket.seconds > 0);
+    final action = actions.entries.singleWhere(
+      (entry) => entry.key.label?.contains('Nov 19, 25 min') ?? false,
+    );
+
+    action.value();
+
+    expect(selected, same(point));
+    semanticsHandle.dispose();
+  });
 
   testWidgets(
     'group legend and ring show task durations and return to overview',
@@ -479,6 +605,54 @@ void main() {
     await tester.tap(find.text('Badges'));
     await tester.pumpAndSettle();
     expect(find.text('0 of 8 badges earned'), findsOneWidget);
+    await tester.tap(find.text('First light'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keep focusing to earn this badge'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Keep focusing to earn this badge'), findsNothing);
+    expect(find.text('0 of 8 badges earned'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a paused goal can be deleted and undone inside a narrow sheet', (
+    tester,
+  ) async {
+    const goal = FocusGoal(
+      id: 'paused',
+      kind: GoalKind.dailyPomodoros,
+      target: 8,
+      enabled: false,
+    );
+    repository.goals = [goal];
+    await mount(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showGoalsSheet(context),
+          child: const Text('Open goals'),
+        ),
+      ),
+      repository,
+      preferences,
+      scale: 1.6,
+      brightness: Brightness.light,
+    );
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open goals'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paused'), findsOneWidget);
+    final delete = find.byTooltip('Delete goal');
+    await tester.ensureVisible(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(repository.goals, isEmpty);
+    expect(find.text('Undo').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(repository.goals.single, same(goal));
     expect(tester.takeException(), isNull);
   });
 
@@ -513,17 +687,86 @@ void main() {
     await tester.tap(find.text('Open goal'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Target'), '0');
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<LumenSaveButton>(find.byType(LumenSaveButton)).onPressed,
+      isNull,
+    );
     await tester.ensureVisible(find.text('Save goal'));
     await tester.tap(find.text('Save goal'));
     await tester.pumpAndSettle();
     expect(repository.goals, isEmpty);
     await tester.enterText(find.widgetWithText(TextField, 'Target'), '6');
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Save goal'));
     await tester.tap(find.text('Save goal'));
     await tester.pumpAndSettle();
     expect(repository.goals.single.target, 6);
     expect(repository.goals.single.kind, GoalKind.dailyPomodoros);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('goal editor blocks duplicate saves and retries the same draft', (
+    tester,
+  ) async {
+    final pending = Completer<void>();
+    final attempts = <FocusGoal>[];
+    repository.beforeSaveGoal = (goal) async {
+      attempts.add(goal);
+      if (attempts.length == 1) await pending.future;
+    };
+    await mount(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showGoalEditor(context),
+          child: const Text('Open goal'),
+        ),
+      ),
+      repository,
+      preferences,
+      brightness: Brightness.light,
+    );
+    await tester.tap(find.text('Open goal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Daily pomodoros'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Daily focus minutes').last);
+    await tester.pumpAndSettle();
+    final target = find.widgetWithText(TextField, 'Target');
+    await tester.enterText(target, '60');
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '60 min'))
+          .selected,
+      isTrue,
+    );
+    final save = find.text('Save goal');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.tap(save);
+    await tester.pump();
+    expect(attempts, hasLength(1));
+    expect(find.text('Saving…'), findsOneWidget);
+    expect(tester.widget<TextField>(target).enabled, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('Saving…'), findsOneWidget);
+    pending.completeError(StateError('Write failed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save. Try again.'), findsOneWidget);
+    expect(tester.widget<TextField>(target).controller!.text, '60');
+    await tester.tap(find.text('300 min'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save. Try again.'), findsNothing);
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(attempts, hasLength(2));
+    expect(repository.goals.single.id, attempts.first.id);
+    expect(repository.goals.single.target, 300);
+    expect(save, findsNothing);
   });
 
   testWidgets('schedule editor saves weekday recurrence and time', (
@@ -547,6 +790,19 @@ void main() {
     await tester.tap(find.text('Set time'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Weekdays'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Weekdays'))
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<FilterChip>(find.widgetWithText(FilterChip, 'Sat'))
+          .selected,
+      isFalse,
+    );
     await tester.ensureVisible(find.text('Save schedule'));
     await tester.tap(find.text('Save schedule'));
     await tester.pumpAndSettle();

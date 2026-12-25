@@ -12,14 +12,14 @@ class TitleSettingsSheet extends ConsumerStatefulWidget {
   ConsumerState<TitleSettingsSheet> createState() => _TitleSettingsSheetState();
 }
 
-class _TitleSettingsSheetState extends ConsumerState<TitleSettingsSheet> {
+class _TitleSettingsSheetState extends ConsumerState<TitleSettingsSheet>
+    with LumenSaveState<TitleSettingsSheet> {
   late final TextEditingController _task = TextEditingController(
     text: _displayTaskTitle(ref.read(settingsProvider).titleTask),
   );
   late final TextEditingController _focus = TextEditingController(
     text: _displayFocusTitle(ref.read(settingsProvider).titleFocus),
   );
-  bool _busy = false;
 
   String _displayTaskTitle(String title) =>
       title == defaultTaskTitle && !context.chinese
@@ -47,6 +47,7 @@ class _TitleSettingsSheetState extends ConsumerState<TitleSettingsSheet> {
   );
 
   void _limit(TextEditingController controller, String value, String fallback) {
+    clearSaveError();
     final next = value.isEmpty
         ? ''
         : normalizeDisplayTitle(value, fallback: fallback);
@@ -59,37 +60,29 @@ class _TitleSettingsSheetState extends ConsumerState<TitleSettingsSheet> {
     setState(() {});
   }
 
-  Future<void> _save() async {
-    setState(() => _busy = true);
-    try {
-      await ref
+  Future<void> _save() {
+    final task = _storedTaskTitle();
+    final focus = _storedFocusTitle();
+    return saveAndClose(
+      () => ref
           .read(settingsProvider.notifier)
           .update(
-            (settings) => settings.copyWith(
-              titleTask: _storedTaskTitle(),
-              titleFocus: _storedFocusTitle(),
-            ),
-          );
-      if (mounted) Navigator.pop(context);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.t('无法保存标题，请重试。', 'Could not save the titles. Try again.'),
-            ),
+            (settings) => settings.copyWith(titleTask: task, titleFocus: focus),
           ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+      errorMessage: context.t(
+        '无法保存标题，请重试。',
+        'Could not save the titles. Try again.',
+      ),
+    );
   }
 
-  void _restore() => setState(() {
-    _task.text = _displayTaskTitle(defaultTaskTitle);
-    _focus.text = _displayFocusTitle(defaultFocusTitle);
-  });
+  void _restore() {
+    clearSaveError();
+    setState(() {
+      _task.text = _displayTaskTitle(defaultTaskTitle);
+      _focus.text = _displayFocusTitle(defaultFocusTitle);
+    });
+  }
 
   @override
   void dispose() {
@@ -100,6 +93,7 @@ class _TitleSettingsSheetState extends ConsumerState<TitleSettingsSheet> {
 
   @override
   Widget build(BuildContext context) => SettingsSheetLayout(
+    busy: saving,
     title: context.t('标题文案', 'Title copy'),
     subtitle: context.t(
       '最多 16 个显示宽度单位，换行会转换为空格。',
@@ -107,6 +101,7 @@ class _TitleSettingsSheetState extends ConsumerState<TitleSettingsSheet> {
     ),
     children: [
       _TitleField(
+        enabled: !saving,
         label: context.t('任务页标题', 'Task page title'),
         controller: _task,
         width: _width(_task.text),
@@ -114,6 +109,7 @@ class _TitleSettingsSheetState extends ConsumerState<TitleSettingsSheet> {
       ),
       const SizedBox(height: 22),
       _TitleField(
+        enabled: !saving,
         label: context.t('专注页寄语', 'Focus message'),
         controller: _focus,
         width: _width(_focus.text),
@@ -121,17 +117,16 @@ class _TitleSettingsSheetState extends ConsumerState<TitleSettingsSheet> {
       ),
       const SizedBox(height: 16),
       TextButton.icon(
-        onPressed: _restore,
+        onPressed: saving ? null : _restore,
         icon: const Icon(Icons.restart_alt_rounded, size: 18),
         label: Text(context.t('恢复默认文案', 'Restore default copy')),
       ),
       const SizedBox(height: 8),
-      FilledButton(
-        onPressed: _busy ? null : _save,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          child: Text(context.t('保存标题', 'Save titles')),
-        ),
+      if (saveError != null) SettingsMessage(saveError!, error: true),
+      LumenSaveButton(
+        onPressed: _save,
+        saving: saving,
+        label: context.t('保存标题', 'Save titles'),
       ),
     ],
   );
@@ -139,12 +134,14 @@ class _TitleSettingsSheetState extends ConsumerState<TitleSettingsSheet> {
 
 class _TitleField extends StatelessWidget {
   const _TitleField({
+    required this.enabled,
     required this.label,
     required this.controller,
     required this.width,
     required this.onChanged,
   });
 
+  final bool enabled;
   final String label;
   final TextEditingController controller;
   final double width;
@@ -157,6 +154,7 @@ class _TitleField extends StatelessWidget {
       Text(label, style: Theme.of(context).textTheme.titleSmall),
       const SizedBox(height: 9),
       TextField(
+        enabled: enabled,
         controller: controller,
         maxLines: 1,
         textInputAction: TextInputAction.done,

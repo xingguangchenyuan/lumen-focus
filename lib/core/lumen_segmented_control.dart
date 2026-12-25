@@ -35,17 +35,18 @@ class LumenSegmentedControl<T> extends StatelessWidget {
     final tokens = Theme.of(context).extension<LumenTokens>();
     final scheme = Theme.of(context).colorScheme;
     final background =
-        backgroundColor ??
-        scheme.surfaceContainerHighest.withValues(alpha: .58);
-    final indicator =
-        indicatorColor ??
-        (tokens?.surface ?? scheme.surface).withValues(alpha: .96);
+        backgroundColor ?? tokens?.glass ?? scheme.surfaceContainerHighest;
+    final indicator = indicatorColor ?? scheme.primaryContainer;
     final regularForeground = foregroundColor ?? scheme.onSurfaceVariant;
-    final selectedForeground = selectedForegroundColor ?? scheme.onSurface;
+    final selectedForeground =
+        selectedForegroundColor ??
+        tokens?.accentText ??
+        scheme.onPrimaryContainer;
     final selectedIndex = segments.indexWhere(
       (segment) => segment.value == value,
     );
     final safeIndex = selectedIndex < 0 ? 0 : selectedIndex;
+    final active = onChanged != null && segments[safeIndex].enabled;
 
     return RepaintBoundary(
       child: LayoutBuilder(
@@ -82,10 +83,14 @@ class LumenSegmentedControl<T> extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: indicator,
+                            color: active
+                                ? indicator
+                                : scheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(13),
                             border: Border.all(
-                              color: scheme.onSurface.withValues(alpha: .06),
+                              color: active
+                                  ? selectedForeground.withValues(alpha: .55)
+                                  : scheme.outline,
                             ),
                             boxShadow: [
                               BoxShadow(
@@ -162,26 +167,31 @@ class _LumenSegment<T> extends StatelessWidget {
             children: [
               segment.icon!,
               const SizedBox(width: 7),
-              Flexible(child: label),
+              Flexible(
+                child: FittedBox(fit: BoxFit.scaleDown, child: label),
+              ),
             ],
           );
+    final color = onPressed == null
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : selected
+        ? selectedForeground
+        : foreground;
     final textStyle = Theme.of(context).textTheme.labelLarge!.copyWith(
-      color: selected ? selectedForeground : foreground,
+      color: color,
       fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
     );
     return Semantics(
-      button: true,
       selected: selected,
-      enabled: onPressed != null,
-      onTap: onPressed,
+      inMutuallyExclusiveGroup: true,
       child: TextButton(
         key: buttonKey,
         onPressed: onPressed,
         style: TextButton.styleFrom(
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          foregroundColor: selected ? selectedForeground : foreground,
-          overlayColor: Colors.transparent,
+          foregroundColor: color,
+          overlayColor: selectedForeground,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(13),
@@ -192,10 +202,7 @@ class _LumenSegment<T> extends StatelessWidget {
           curve: Curves.easeOutCubic,
           style: textStyle,
           child: IconTheme.merge(
-            data: IconThemeData(
-              color: selected ? selectedForeground : foreground,
-              size: 18,
-            ),
+            data: IconThemeData(color: color, size: 18),
             child: child,
           ),
         ),

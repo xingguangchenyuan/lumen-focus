@@ -16,6 +16,7 @@ String clockLabel(DateTime date) =>
     '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
 
 String durationLabel(BuildContext context, int seconds) {
+  if (seconds > 0 && seconds < 60) return context.t('$seconds 秒', '$seconds s');
   final minutes = (seconds / 60).floor();
   if (minutes < 60) return context.l10n.messagea2451258((minutes).toString());
   final hours = minutes ~/ 60;
@@ -39,15 +40,12 @@ Future<TimeOfDay?> pickFocusTime(BuildContext context, TimeOfDay initial) =>
       context,
       builder: (sheetContext) {
         var selected = initial;
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                context.l10n.copy2638457f97,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              LumenSheetHeader(title: sheetContext.l10n.copy2638457f97),
               SizedBox(
                 height: 200,
                 child: CupertinoTheme(
@@ -91,7 +89,8 @@ class RecordEditor extends ConsumerStatefulWidget {
   ConsumerState<RecordEditor> createState() => _RecordEditorState();
 }
 
-class _RecordEditorState extends ConsumerState<RecordEditor> {
+class _RecordEditorState extends ConsumerState<RecordEditor>
+    with LumenSaveState<RecordEditor> {
   late DateTime _date;
   late TimeOfDay _start;
   late TimeOfDay _end;
@@ -101,7 +100,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
   int? _rating;
   bool _completed = true;
   bool _calendarOpen = false;
-  bool _saving = false;
+  late final String _newId = newId();
   bool _timeChanged = false;
   String? _error;
 
@@ -214,8 +213,8 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
       setState(() => _error = context.l10n.copy84df688dbc);
       return;
     }
-    setState(() => _saving = true);
-    try {
+    _error = null;
+    await saveAndClose(() async {
       final selected = tasks.where((task) => task.id == _taskId).firstOrNull;
       final original = widget.session;
       final timingChanged =
@@ -236,7 +235,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
           : original.intervals;
       final record = original == null
           ? FocusSession(
-              id: newId(),
+              id: _newId,
               phase: TimerPhase.focus,
               startedAt: _startedAt,
               endedAt: _endedAt,
@@ -267,17 +266,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
               intervals: intervals,
             );
       await ref.read(repositoryProvider).saveSession(record);
-      if (mounted) {
-        context.haptics.mediumImpact();
-      }
-      if (mounted) Navigator.pop(context);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _error = context.l10n.copy873de788bb);
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    }, errorMessage: context.l10n.copy873de788bb);
   }
 
   @override
@@ -295,14 +284,14 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            context.t(
+          LumenSheetHeader(
+            busy: saving,
+            title: context.t(
               widget.session == null ? '补记一次专注' : '编辑专注记录',
               widget.session == null
                   ? 'Add a focus record'
                   : 'Edit focus record',
             ),
-            style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),
           Text(
@@ -311,10 +300,12 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
           ),
           const SizedBox(height: 22),
           GlassCard(
-            onTap: () => setState(() => _calendarOpen = !_calendarOpen),
+            onTap: saving
+                ? null
+                : () => setState(() => _calendarOpen = !_calendarOpen),
             child: Row(
               children: [
-                Icon(Icons.calendar_month_rounded, color: context.accent),
+                Icon(Icons.calendar_month_rounded, color: context.accentText),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -356,16 +347,27 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                   ),
                   daysOfWeekHeight: 28,
                   daysOfWeekStyle: DaysOfWeekStyle(
+                    dowTextFormatter:
+                        MediaQuery.textScalerOf(context).scale(12) > 16
+                        ? (day, _) =>
+                              MaterialLocalizations.of(context)
+                                  .narrowWeekdays[day.weekday % 7]
+                        : null,
                     weekdayStyle: TextStyle(color: context.muted, fontSize: 12),
                     weekendStyle: TextStyle(color: context.muted, fontSize: 12),
                   ),
                   calendarStyle: CalendarStyle(
+                    cellMargin: const EdgeInsets.all(3),
                     selectedDecoration: BoxDecoration(
                       color: context.accent,
                       shape: BoxShape.circle,
                     ),
+                    todayTextStyle: TextStyle(
+                      color: context.accentText,
+                      fontWeight: FontWeight.w600,
+                    ),
                     todayDecoration: BoxDecoration(
-                      color: context.accent.withValues(alpha: .2),
+                      color: Theme.of(context).colorScheme.primaryContainer,
                       shape: BoxShape.circle,
                     ),
                     selectedTextStyle: TextStyle(
@@ -373,14 +375,18 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                     ),
                     defaultTextStyle: TextStyle(color: context.fg),
                     weekendTextStyle: TextStyle(color: context.muted),
-                    outsideTextStyle: TextStyle(
-                      color: context.muted.withValues(alpha: .45),
+                    outsideTextStyle: TextStyle(color: context.muted),
+                    disabledTextStyle: TextStyle(
+                      color: context.muted,
+                      fontStyle: FontStyle.italic,
                     ),
                   ),
-                  onDaySelected: (day, _) => setState(() {
-                    _date = dayStart(day);
-                    _calendarOpen = false;
-                  }),
+                  onDaySelected: saving
+                      ? null
+                      : (day, _) => setState(() {
+                          _date = dayStart(day);
+                          _calendarOpen = false;
+                        }),
                 ),
               ),
             ),
@@ -412,12 +418,13 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 context.l10n.copy053ac992d8,
-                style: TextStyle(color: context.accent),
+                style: TextStyle(color: context.accentText),
               ),
             ),
           const SizedBox(height: 18),
           TextField(
             controller: _minutes,
+            enabled: !saving,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
@@ -448,12 +455,15 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                 ),
               ),
             ],
-            onChanged: (value) =>
-                setState(() => _taskId = value == '' ? null : value),
+            onChanged: saving
+                ? null
+                : (value) =>
+                      setState(() => _taskId = value == '' ? null : value),
           ),
           const SizedBox(height: 16),
           TextField(
             controller: _note,
+            enabled: !saving,
             minLines: 2,
             maxLines: 4,
             maxLength: 500,
@@ -469,14 +479,17 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
                 5,
                 (index) => IconButton(
                   tooltip: context.l10n.message73557fc5((index + 1).toString()),
-                  onPressed: () => setState(
-                    () => _rating = _rating == index + 1 ? null : index + 1,
-                  ),
+                  onPressed: saving
+                      ? null
+                      : () => setState(
+                          () =>
+                              _rating = _rating == index + 1 ? null : index + 1,
+                        ),
                   icon: Icon(
                     index < (_rating ?? 0)
                         ? Icons.star_rounded
                         : Icons.star_outline_rounded,
-                    color: context.accent,
+                    color: saving ? context.muted : context.accentText,
                   ),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(
@@ -491,28 +504,25 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
             contentPadding: EdgeInsets.zero,
             value: _completed,
             title: Text(context.l10n.copy9e4fa82b3d),
-            onChanged: (value) => setState(() => _completed = value),
+            onChanged: saving
+                ? null
+                : (value) => setState(() => _completed = value),
           ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+          if ((_error ?? saveError) case final error?)
+            Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(error, style: TextStyle(color: context.danger)),
               ),
             ),
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _saving ? null : () => _save(tasks),
-              icon: _saving
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check_rounded),
-              label: Text(context.l10n.copy72b4dcfce6),
+            child: LumenSaveButton(
+              saving: saving,
+              onPressed: () => _save(tasks),
+              label: context.l10n.copy72b4dcfce6,
             ),
           ),
         ],
@@ -525,7 +535,7 @@ class _RecordEditorState extends ConsumerState<RecordEditor> {
     TimeOfDay value,
     VoidCallback onTap,
   ) => GlassCard(
-    onTap: onTap,
+    onTap: saving ? null : onTap,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

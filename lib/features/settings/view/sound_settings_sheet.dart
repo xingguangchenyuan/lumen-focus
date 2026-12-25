@@ -23,6 +23,7 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
   bool _exactAlarmsSupported = false;
   bool _checking = true;
   bool _requesting = false;
+  String? _previewing;
   String? _error;
   String? _permissionError;
 
@@ -44,10 +45,13 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshPermissions();
+    if (state == AppLifecycleState.resumed && !_requesting && !_checking) {
+      _refreshPermissions();
+    }
   }
 
   Future<void> _refreshPermissions() async {
+    if (!_checking) setState(() => _checking = true);
     try {
       final permissions = await ref.read(remindersProvider).permissions();
       if (!mounted) return;
@@ -69,7 +73,7 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
   }
 
   Future<void> _request({bool exact = false}) async {
-    if (_requesting) return;
+    if (_requesting || _checking) return;
     setState(() => _requesting = true);
     try {
       final gateway = ref.read(remindersProvider);
@@ -78,7 +82,7 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
       } else {
         await gateway.requestPermissions();
       }
-      await _refreshPermissions();
+      if (mounted) await _refreshPermissions();
     } catch (_) {
       if (mounted) {
         setState(() => _permissionError = context.l10n.copy3c62e29800);
@@ -89,9 +93,9 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
   }
 
   Future<void> _update(AppSettings Function(AppSettings) change) async {
+    if (_error != null) setState(() => _error = null);
     try {
       await ref.read(settingsProvider.notifier).update(change);
-      if (mounted) setState(() => _error = null);
     } catch (_) {
       if (mounted) {
         setState(() => _error = context.l10n.copye51b5449e5);
@@ -100,13 +104,86 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
   }
 
   Future<void> _preview(String sound) async {
+    if (_previewing != null) return;
+    setState(() => _previewing = sound);
     try {
       await ref.read(soundProvider.notifier).playAlert(sound);
+      if (!mounted) return;
+      _error = ref.read(soundProvider).error == null
+          ? null
+          : context.l10n.copy1b0a96d3d0;
     } catch (_) {
-      if (mounted) {
-        setState(() => _error = context.l10n.copy1b0a96d3d0);
-      }
+      if (mounted) _error = context.l10n.copy1b0a96d3d0;
+    } finally {
+      if (mounted) setState(() => _previewing = null);
     }
+  }
+
+  Widget _alertChoice(String id, String label, {required bool selected}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GlassCard(
+        selected: selected,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                checked: selected,
+                inMutuallyExclusiveGroup: true,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: selected
+                      ? null
+                      : () {
+                          context.haptics.selectionClick();
+                          _update((s) => s.copyWith(alertSound: id));
+                        },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          selected
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_off_rounded,
+                          size: 21,
+                          color: selected ? context.accentText : context.muted,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              color: selected ? context.accentText : context.fg,
+                              fontWeight: selected ? FontWeight.w600 : null,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: context.l10n.messagefdf42f3c(label),
+              onPressed: _previewing == null ? () => _preview(id) : null,
+              color: context.accentText,
+              icon: _previewing == id
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.play_arrow_rounded),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _permissionRow(
@@ -114,48 +191,48 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
     String title,
     bool? status, {
     required bool supported,
-  }) =>
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          children: [
-            Icon(
-              status == true
-                  ? Icons.check_circle_outline_rounded
-                  : Icons.notifications_none_rounded,
-              color: status == true ? context.accent : context.muted,
-              size: 21,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(title, style: TextStyle(color: context.fg)),
-            ),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Text(
-                _checking
-                    ? context.l10n.copy101fad399c
-                    : !supported
-                    ? context.l10n.copy049b837b6b
-                    : status == null
-                    ? context.l10n.permissionStatusUnknown
-                    : status
-                    ? context.l10n.copydc6b5060e8
-                    : context.l10n.copyd65f371dd2,
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  color: status == true ? context.accent : context.muted,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ],
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Row(
+      children: [
+        Icon(
+          status == true
+              ? Icons.check_circle_outline_rounded
+              : Icons.notifications_none_rounded,
+          color: status == true ? context.accentText : context.muted,
+          size: 21,
         ),
-      );
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(title, style: TextStyle(color: context.fg)),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            _checking
+                ? context.l10n.copy101fad399c
+                : !supported
+                ? context.l10n.copy049b837b6b
+                : status == null
+                ? context.l10n.permissionStatusUnknown
+                : status
+                ? context.l10n.copydc6b5060e8
+                : context.l10n.copyd65f371dd2,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: status == true ? context.accentText : context.muted,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
+    final permissionsBusy = _checking || _requesting;
     final alerts = <String, String>{
       'bell': context.l10n.copy836a2e3008,
       'chime': context.l10n.copy7544e05d30,
@@ -163,52 +240,15 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
     };
     return SettingsSheetLayout(
       title: context.l10n.copyf480cc991d,
+      error: _error,
       subtitle: context.l10n.copy938b32d355,
       children: [
         SettingsGroupLabel(context.l10n.copy37429cd9f6),
         for (final alert in alerts.entries)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: GlassCard(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () =>
-                          _update((s) => s.copyWith(alertSound: alert.key)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Row(
-                          children: [
-                            Icon(
-                              settings.alertSound == alert.key
-                                  ? Icons.radio_button_checked_rounded
-                                  : Icons.radio_button_off_rounded,
-                              size: 21,
-                              color: settings.alertSound == alert.key
-                                  ? context.accent
-                                  : context.muted,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              alert.value,
-                              style: TextStyle(color: context.fg),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: context.l10n.messagefdf42f3c((alert.value).toString()),
-                    onPressed: () => _preview(alert.key),
-                    icon: Icon(Icons.play_arrow_rounded, color: context.accent),
-                  ),
-                ],
-              ),
-            ),
+          _alertChoice(
+            alert.key,
+            alert.value,
+            selected: settings.alertSound == alert.key,
           ),
         SettingsSlider(
           title: context.l10n.copyd9a31a45e0,
@@ -256,18 +296,20 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
           spacing: 8,
           runSpacing: 8,
           children: [
-            if (!_checking && _notificationsSupported && _notifications == false)
+            if (!_checking &&
+                _notificationsSupported &&
+                _notifications == false)
               FilledButton.tonal(
-                onPressed: _requesting ? null : () => _request(),
+                onPressed: permissionsBusy ? null : () => _request(),
                 child: Text(context.l10n.copy9016edf1e5),
               ),
             if (!_checking && _exactAlarmsSupported && _exactAlarms == false)
               OutlinedButton(
-                onPressed: _requesting ? null : () => _request(exact: true),
+                onPressed: permissionsBusy ? null : () => _request(exact: true),
                 child: Text(context.l10n.copy6a0e19b7e1),
               ),
             TextButton.icon(
-              onPressed: _requesting
+              onPressed: permissionsBusy || !_notificationsSupported
                   ? null
                   : () async {
                       try {
@@ -284,11 +326,16 @@ class _SoundSettingsSheetState extends ConsumerState<SoundSettingsSheet>
               icon: const Icon(Icons.open_in_new_rounded, size: 16),
               label: Text(context.l10n.copy2d4e182e29),
             ),
+            if (_permissionError != null && _notifications == null)
+              TextButton.icon(
+                onPressed: permissionsBusy ? null : _refreshPermissions,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(context.l10n.copy2cd6945de5),
+              ),
           ],
         ),
         if (_permissionError != null)
           SettingsMessage(_permissionError!, error: true),
-        if (_error != null) SettingsMessage(_error!, error: true),
       ],
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -5,12 +6,30 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumen_focus/app/settings.dart';
+import 'package:lumen_focus/core/ui.dart';
 import 'package:lumen_focus/data/models.dart';
 import 'package:lumen_focus/data/providers.dart';
 import 'package:lumen_focus/features/settings/view/display_settings_sheet.dart';
 import 'package:lumen_focus/features/settings/view/timer_settings_sheet.dart';
+import 'package:lumen_focus/features/settings/view/title_settings_sheet.dart';
 import 'package:lumen_focus/features/settings/widgets/settings_controls.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _DelayedPreferences extends Fake implements SharedPreferences {
+  final writes = <Completer<bool>>[];
+  final values = <String>[];
+
+  @override
+  String? getString(String key) => null;
+
+  @override
+  Future<bool> setString(String key, String value) {
+    values.add(value);
+    final write = Completer<bool>();
+    writes.add(write);
+    return write.future;
+  }
+}
 
 Future<ProviderContainer> testContainer() async {
   SharedPreferences.setMockInitialValues({});
@@ -53,6 +72,116 @@ void smallViewport(WidgetTester tester) {
 }
 
 void main() {
+  test('a queued change excludes settings that failed to save', () async {
+    final preferences = _DelayedPreferences();
+    final container = ProviderContainer(
+      overrides: [preferencesProvider.overrideWithValue(preferences)],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(settingsProvider.notifier);
+    final first = notifier.update((s) => s.copyWith(strictMode: true));
+    final failed = expectLater(first, throwsStateError);
+    final second = notifier.update((s) => s.copyWith(focusMinutes: 50));
+    expect(container.read(settingsProvider).strictMode, isTrue);
+    expect(container.read(settingsProvider).focusMinutes, 50);
+    await Future<void>.delayed(Duration.zero);
+    expect(preferences.writes, hasLength(1));
+    preferences.writes.first.complete(false);
+    await failed;
+    await Future<void>.delayed(Duration.zero);
+    expect(preferences.writes, hasLength(2));
+    preferences.writes.last.complete(true);
+    await second;
+    final stored = AppSettings.fromJson(
+      jsonDecode(preferences.values.last) as Map<String, dynamic>,
+    );
+    for (final settings in [stored, container.read(settingsProvider)]) {
+      expect(settings.strictMode, isFalse);
+      expect(settings.focusMinutes, 50);
+    }
+  });
+
+  testWidgets(
+    'a pending title save guards the sheet and keeps a failed draft',
+    (tester) async {
+      smallViewport(tester);
+      final preferences = _DelayedPreferences();
+      final container = ProviderContainer(
+        overrides: [preferencesProvider.overrideWithValue(preferences)],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        testApp(
+          container,
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showGlassSheet<void>(
+                context,
+                builder: (_) => const TitleSettingsSheet(),
+              ),
+              child: const Text('Open titles'),
+            ),
+          ),
+        ),
+      );
+      Future<void> dragHandle() async {
+        final sheet = tester.getRect(find.byType(LumenGlass));
+        await tester.flingFrom(
+          sheet.topCenter + const Offset(0, 18),
+          const Offset(0, 300),
+          1500,
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await tester.tap(find.text('Open titles'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'A new title');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Save titles'));
+      await tester.tap(find.text('Save titles'));
+      await tester.pump();
+      expect(preferences.writes, hasLength(1));
+      expect(find.text('Saving…'), findsOneWidget);
+      final close = find.widgetWithIcon(IconButton, Icons.close_rounded);
+      expect(tester.widget<IconButton>(close).onPressed, isNull);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump(const Duration(milliseconds: 400));
+      await dragHandle();
+      expect(find.byType(TitleSettingsSheet), findsOneWidget);
+      preferences.writes.first.complete(false);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).titleTask, defaultTaskTitle);
+      expect(find.text('A new title'), findsOneWidget);
+      expect(
+        find.text('Could not save the titles. Try again.'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('Save titles'));
+      await tester.tap(find.text('Save titles'));
+      await tester.pump();
+      // A timer completion can present a second sheet during the write.
+      showGlassSheet<void>(
+        tester.element(find.byType(TitleSettingsSheet)),
+        builder: (_) => const LumenSheetHeader(title: 'Focus complete'),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      preferences.writes.last.complete(true);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).titleTask, 'A new title');
+      expect(find.byType(TitleSettingsSheet), findsNothing);
+      expect(find.text('Focus complete'), findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open titles'));
+      await tester.pumpAndSettle();
+      await dragHandle();
+      await tester.pumpAndSettle();
+      expect(find.byType(TitleSettingsSheet), findsNothing);
+    },
+  );
+
   testWidgets(
     'timer presets update all four fields at 360 px and 1.3 text scale',
     (tester) async {

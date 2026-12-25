@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/settings.dart';
 import '../../../app/lumen_tokens.dart';
 import '../../../core/ui.dart';
+import '../../settings/widgets/settings_controls.dart';
 import '../providers/wallpaper_storage.dart';
 import 'wallpaper_layer.dart';
 
@@ -16,7 +17,8 @@ class BackgroundSettingsSheet extends ConsumerStatefulWidget {
 }
 
 class _BackgroundSettingsSheetState
-    extends ConsumerState<BackgroundSettingsSheet> {
+    extends ConsumerState<BackgroundSettingsSheet>
+    with LumenSaveState<BackgroundSettingsSheet> {
   late WallpaperChoice _focusChoice;
   late WallpaperChoice _restChoice;
   late String _focusMode;
@@ -29,7 +31,9 @@ class _BackgroundSettingsSheetState
   late double _restDim;
   late bool _flow;
   bool _restSelected = false;
-  bool _busy = false;
+  bool _picking = false;
+  bool _pickFailed = false;
+  bool get _busy => _picking || saving;
 
   WallpaperChoice get _choice => _restSelected ? _restChoice : _focusChoice;
   String get _mode => _restSelected ? _restMode : _focusMode;
@@ -99,7 +103,11 @@ class _BackgroundSettingsSheetState
   });
 
   Future<void> _pickPhoto() async {
-    setState(() => _busy = true);
+    if (_busy) return;
+    setState(() {
+      _picking = true;
+      _pickFailed = false;
+    });
     try {
       final size = MediaQuery.sizeOf(context);
       final choice = await ref
@@ -110,21 +118,15 @@ class _BackgroundSettingsSheetState
           );
       if (mounted && choice != null) _setChoice(choice);
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.t('无法读取这张图片', 'Could not read this image')),
-          ),
-        );
-      }
+      if (mounted) setState(() => _pickFailed = true);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _picking = false);
     }
   }
 
-  Future<void> _save() async {
-    setState(() => _busy = true);
-    try {
+  Future<void> _save() => saveAndClose(
+    () async {
+      final storage = ref.read(wallpaperStorageProvider);
       final width =
           (MediaQuery.sizeOf(context).width *
                   MediaQuery.devicePixelRatioOf(context))
@@ -135,19 +137,22 @@ class _BackgroundSettingsSheetState
         (_restMode, _restChoice, _restBlur),
       ]) {
         if (entry.$1 == 'photo' && entry.$2.kind == WallpaperKind.photo) {
-          await ref
-              .read(wallpaperStorageProvider)
-              .prepare(entry.$2, width: width, blur: entry.$3);
+          await storage.prepare(entry.$2, width: width, blur: entry.$3);
         }
       }
+      if (!mounted) return;
       await ref
           .read(settingsProvider.notifier)
           .update(
             (settings) => settings.copyWith(
               focusWallpaper: _focusChoice,
               restWallpaper: _restChoice,
-              backgroundFocusMode: _focusMode,
-              backgroundRestMode: _restMode,
+              backgroundFocusMode: _focusChoice.kind == WallpaperKind.photo
+                  ? _focusMode
+                  : 'monet',
+              backgroundRestMode: _restChoice.kind == WallpaperKind.photo
+                  ? _restMode
+                  : 'monet',
               backgroundVisibilityFocus: _focusVisibility,
               backgroundVisibilityRest: _restVisibility,
               backgroundBlurFocus: _focusBlur,
@@ -157,24 +162,12 @@ class _BackgroundSettingsSheetState
               monetFlow: _flow,
             ),
           );
-      if (mounted) Navigator.pop(context);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.t(
-                '保存背景设置失败，请重试',
-                'Could not save background settings. Try again.',
-              ),
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+    },
+    errorMessage: context.t(
+      '保存背景设置失败，请重试',
+      'Could not save background settings. Try again.',
+    ),
+  );
 
   void _restoreDefault() {
     setState(() {
@@ -195,206 +188,153 @@ class _BackgroundSettingsSheetState
   @override
   Widget build(BuildContext context) {
     final photoReady = _choice.kind == WallpaperKind.photo;
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          22,
-          8,
-          22,
-          24 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.t('背景与壁纸', 'Background & wallpaper'),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                ),
-                IconButton(
-                  tooltip: context.t('关闭', 'Close'),
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
+    final canAdjust = photoReady && !_busy;
+    return SettingsSheetLayout(
+      busy: _busy,
+      title: context.t('背景与壁纸', 'Background & wallpaper'),
+      subtitle: context.t(
+        '默认使用莫奈柔光。本地图片只用于专注页和沉浸模式。',
+        'Local photos appear on the focus page and in immersive mode.',
+      ),
+      children: [
+        LumenSegmentedControl<bool>(
+          segments: [
+            ButtonSegment(
+              value: false,
+              icon: const Icon(Icons.timelapse_rounded),
+              label: Text(context.l10n.tabFocus),
             ),
-            Text(
-              context.t(
-                '默认莫奈柔光；本地图片只用于专注页和沉浸模式。',
-                'Monet light is the default. Local photos appear only on the focus page and in immersive mode.',
-              ),
-              style: TextStyle(color: context.muted, height: 1.5),
-            ),
-            const SizedBox(height: 18),
-            LumenSegmentedControl<bool>(
-              segments: [
-                ButtonSegment(
-                  value: false,
-                  icon: const Icon(Icons.timelapse_rounded),
-                  label: Text(context.l10n.tabFocus),
-                ),
-                ButtonSegment(
-                  value: true,
-                  icon: const Icon(Icons.nightlight_outlined),
-                  label: Text(context.t('休息', 'Break')),
-                ),
-              ],
-              value: _restSelected,
-              onChanged: (value) => setState(() => _restSelected = value),
-            ),
-            const SizedBox(height: 16),
-            _BackgroundPreview(
-              choice: _choice,
-              mode: _mode,
-              visibility: _visibility,
-              blur: _blur,
-              dim: _dim,
-              flow: _flow,
-            ),
-            const SizedBox(height: 18),
-            LumenSegmentedControl<String>(
-              segments: [
-                ButtonSegment(
-                  value: 'monet',
-                  icon: const Icon(Icons.blur_on_rounded),
-                  label: Text(context.t('默认莫奈', 'Default Monet')),
-                ),
-                ButtonSegment(
-                  value: 'photo',
-                  icon: const Icon(Icons.photo_outlined),
-                  label: Text(context.t('本地图片', 'Local photo')),
-                ),
-              ],
-              value: _mode,
-              onChanged: _setMode,
-            ),
-            if (_mode == 'monet') ...[
-              const SizedBox(height: 12),
-              SwitchListTile.adaptive(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                title: Text(context.t('缓慢流动', 'Slow movement')),
-                subtitle: Text(
-                  context.t(
-                    '开启莫奈光晕的缓慢流动',
-                    'Animate the soft color fields slowly',
-                  ),
-                  style: TextStyle(color: context.muted, fontSize: 12),
-                ),
-                value: _flow,
-                onChanged: (value) => setState(() => _flow = value),
-              ),
-            ] else ...[
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _pickPhoto,
-                icon: const Icon(Icons.add_photo_alternate_outlined),
-                label: Text(
-                  photoReady
-                      ? context.t('更换图片', 'Choose another photo')
-                      : context.t('选择本地图片', 'Choose a local photo'),
-                ),
-              ),
-              if (!photoReady)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    context.t(
-                      '选择图片后，可继续调整清晰度与遮罩。',
-                      'Choose a photo to adjust its visibility and overlay.',
-                    ),
-                    style: TextStyle(color: context.muted, fontSize: 12),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              _slider(
-                context.t('可见度', 'Visibility'),
-                '${(_visibility * 100).round()}%',
-                _visibility,
-                1,
-                _setVisibility,
-                divisions: 20,
-              ),
-              _slider(
-                context.t('模糊', 'Blur'),
-                _blur.toStringAsFixed(0),
-                _blur,
-                20,
-                _setBlur,
-                divisions: 20,
-              ),
-              _slider(
-                context.t('暗化', 'Dim'),
-                '${(_dim * 100).round()}%',
-                _dim,
-                .6,
-                _setDim,
-                divisions: 30,
-              ),
-            ],
-            const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: _restoreDefault,
-                icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                label: Text(context.t('恢复默认', 'Restore default')),
-              ),
-            ),
-            const SizedBox(height: 10),
-            FilledButton(
-              onPressed: _busy ? null : _save,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                child: _busy
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(context.t('保存背景设置', 'Save background settings')),
-              ),
+            ButtonSegment(
+              value: true,
+              icon: const Icon(Icons.nightlight_outlined),
+              label: Text(context.t('休息', 'Break')),
             ),
           ],
+          value: _restSelected,
+          onChanged: _busy
+              ? null
+              : (value) => setState(() {
+                  _restSelected = value;
+                  _pickFailed = false;
+                }),
         ),
-      ),
-    );
-  }
-
-  Widget _slider(
-    String label,
-    String value,
-    double current,
-    double max,
-    ValueChanged<double> onChanged, {
-    int divisions = 20,
-  }) => Column(
-    children: [
-      Row(
-        children: [
-          Expanded(child: Text(label)),
-          Text(
-            value,
-            style: TextStyle(
-              color: context.muted,
-              fontFeatures: const [FontFeature.tabularFigures()],
+        const SizedBox(height: 16),
+        _BackgroundPreview(
+          choice: _choice,
+          mode: _mode,
+          visibility: _visibility,
+          blur: _blur,
+          dim: _dim,
+          flow: _flow,
+        ),
+        const SizedBox(height: 18),
+        LumenSegmentedControl<String>(
+          segments: [
+            ButtonSegment(
+              value: 'monet',
+              icon: const Icon(Icons.blur_on_rounded),
+              label: Text(context.t('默认莫奈', 'Default Monet')),
+            ),
+            ButtonSegment(
+              value: 'photo',
+              icon: const Icon(Icons.photo_outlined),
+              label: Text(context.t('本地图片', 'Local photo')),
+            ),
+          ],
+          value: _mode,
+          onChanged: _busy ? null : _setMode,
+        ),
+        if (_mode == 'monet') ...[
+          const SizedBox(height: 12),
+          SettingsToggle(
+            title: context.t('缓慢流动', 'Slow movement'),
+            subtitle: context.t(
+              '开启莫奈光晕的缓慢流动',
+              'Animate the soft color fields slowly',
+            ),
+            value: _flow,
+            onChanged: _busy ? null : (value) => setState(() => _flow = value),
+          ),
+        ] else ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _pickPhoto,
+            icon: _picking
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.add_photo_alternate_outlined),
+            label: Text(
+              photoReady
+                  ? context.t('更换图片', 'Choose another photo')
+                  : context.t('选择本地图片', 'Choose a local photo'),
             ),
           ),
+          if (_pickFailed)
+            SettingsMessage(
+              context.t('无法读取这张图片', 'Could not read this image'),
+              error: true,
+            )
+          else if (!photoReady)
+            SettingsMessage(
+              context.t(
+                '选择图片后，可继续调整清晰度与遮罩。',
+                'Choose a photo to adjust its visibility and overlay.',
+              ),
+            ),
+          SettingsSlider(
+            title: context.t('可见度', 'Visibility'),
+            value: _visibility,
+            min: 0,
+            max: 1,
+            divisions: 20,
+            valueLabel: (v) => '${(v * 100).round()}%',
+            onChanged: canAdjust ? _setVisibility : null,
+            livePreview: true,
+          ),
+          SettingsSlider(
+            title: context.t('模糊', 'Blur'),
+            value: _blur,
+            min: 0,
+            max: 20,
+            divisions: 20,
+            valueLabel: (v) => v.toStringAsFixed(0),
+            onChanged: canAdjust ? _setBlur : null,
+            livePreview: true,
+          ),
+          SettingsSlider(
+            title: context.t('暗化', 'Dim'),
+            value: _dim,
+            min: 0,
+            max: .6,
+            divisions: 30,
+            valueLabel: (v) => '${(v * 100).round()}%',
+            onChanged: canAdjust ? _setDim : null,
+            livePreview: true,
+          ),
         ],
-      ),
-      Slider(
-        value: current.clamp(0.0, max),
-        min: 0,
-        max: max,
-        divisions: divisions,
-        label: value,
-        onChanged: onChanged,
-      ),
-    ],
-  );
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _busy ? null : _restoreDefault,
+            icon: const Icon(Icons.restart_alt_rounded, size: 18),
+            label: Text(context.t('恢复默认', 'Restore default')),
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (saveError != null) SettingsMessage(saveError!, error: true),
+        LumenSaveButton(
+          saving: saving,
+          onPressed: _picking || (_mode == 'photo' && !photoReady)
+              ? null
+              : _save,
+          label: context.t('保存背景设置', 'Save background settings'),
+        ),
+      ],
+    );
+  }
 }
 
 class _BackgroundPreview extends StatelessWidget {
@@ -453,17 +393,27 @@ class _BackgroundPreview extends StatelessWidget {
                   children: [
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(
-                        context.t(
-                          '此刻，只做一件事',
-                          'One thing, with all my attention.',
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: context.lumen.ink,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                        decoration: BoxDecoration(
+                          color: context.lumen.glass,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          context.t(
+                            '此刻，只做一件事',
+                            'One thing, with all my attention.',
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.lumen.ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ),
@@ -475,10 +425,11 @@ class _BackgroundPreview extends StatelessWidget {
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           center: const Alignment(-.35, -.4),
+                          radius: 1,
                           colors: [
-                            context.lumen.surface.withValues(alpha: .95),
-                            context.lumen.surface.withValues(alpha: .75),
-                            context.lumen.accent.withValues(alpha: .24),
+                            context.lumen.surface,
+                            context.lumen.glass,
+                            context.lumen.accentSoft,
                           ],
                         ),
                         border: Border.all(color: context.lumen.glassBorder),
@@ -489,14 +440,20 @@ class _BackgroundPreview extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: Center(
-                        child: Text(
-                          context.t('25:00', '25:00'),
-                          style: TextStyle(
-                            color: context.lumen.ink,
-                            fontFamily: 'LumenDial',
-                            fontSize: 36,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                      child: Padding(
+                        padding: const EdgeInsets.all(17),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '25:00',
+                            style: TextStyle(
+                              color: context.lumen.ink,
+                              fontFamily: 'LumenDial',
+                              fontSize: 36,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -518,7 +475,10 @@ class _BackgroundPreview extends StatelessWidget {
                               ),
                             ),
                           ),
-                          Icon(Icons.play_arrow_rounded, color: context.accent),
+                          Icon(
+                            Icons.play_arrow_rounded,
+                            color: context.accentText,
+                          ),
                         ],
                       ),
                     ),

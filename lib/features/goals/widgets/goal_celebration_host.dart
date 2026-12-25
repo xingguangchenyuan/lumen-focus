@@ -212,6 +212,9 @@ class _GoalCelebrationHostState extends ConsumerState<GoalCelebrationHost>
                                           BadgeMedallion(
                                             id: _badge,
                                             earned: true,
+                                            earnedColor: const Color(
+                                              0xFFD8BB83,
+                                            ),
                                             size: 118,
                                           ),
                                           const SizedBox(height: 28),

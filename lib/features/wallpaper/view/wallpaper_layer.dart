@@ -125,7 +125,7 @@ class WallpaperLayer extends ConsumerWidget {
       settingsProvider.select(
         (s) => (
           choice: isBreak ? s.restWallpaper : s.focusWallpaper,
-          mode: isBreak ? s.backgroundRestMode : s.backgroundFocusMode,
+          showsPhoto: s.showsPhoto(isBreak: isBreak),
           visibility: isBreak
               ? s.backgroundVisibilityRest
               : s.backgroundVisibilityFocus,
@@ -135,9 +135,7 @@ class WallpaperLayer extends ConsumerWidget {
         ),
       ),
     );
-    if (settings.mode != 'photo' ||
-        settings.visibility <= 0 ||
-        settings.choice.kind != WallpaperKind.photo) {
+    if (!settings.showsPhoto) {
       return MonetBackground(flow: settings.flow);
     }
     final reduceMotion = MediaQuery.disableAnimationsOf(context);

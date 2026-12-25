@@ -76,6 +76,8 @@ enum AndroidTimerDisplayMode { off, floating, capsule }
 /// A named, device-local mix of ambient sound tracks.
 @immutable
 class SoundMixPreset {
+  static const maxNameLength = 40;
+
   const SoundMixPreset({
     required this.id,
     required this.name,
@@ -97,7 +99,7 @@ class SoundMixPreset {
         id.length > 80 ||
         name is! String ||
         name.trim().isEmpty ||
-        name.trim().runes.length > 40 ||
+        name.trim().runes.length > maxNameLength ||
         rawMix is! Map<String, dynamic> ||
         rawMix.length > 20 ||
         rawMix.entries.any(
@@ -254,6 +256,11 @@ class AppSettings {
       glassStrength;
   final bool monetFlow;
   final GlassQuality glassQuality;
+
+  bool showsPhoto({required bool isBreak}) =>
+      (isBreak ? backgroundRestMode : backgroundFocusMode) == 'photo' &&
+      (isBreak ? restWallpaper : focusWallpaper).kind == WallpaperKind.photo &&
+      (isBreak ? backgroundVisibilityRest : backgroundVisibilityFocus) > 0;
 
   AppSettings copyWith({
     int? focusMinutes,
@@ -601,9 +608,11 @@ final taskTitleProvider = Provider<String>((ref) {
 
 class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> _pending = Future.value();
+  AppSettings? _lastSaved;
 
   @override
   AppSettings build() {
+    _lastSaved = null;
     final encoded = ref.watch(preferencesProvider).getString(settingsKey);
     if (encoded != null) {
       try {
@@ -617,17 +626,33 @@ class SettingsNotifier extends Notifier<AppSettings> {
     return const AppSettings();
   }
 
+  /// Apply immediately for responsive controls. A queued change may be
+  /// replayed on the last committed settings if an earlier write fails.
   Future<void> update(AppSettings Function(AppSettings) change) {
-    final next = change(state);
+    final previous = state;
+    final next = change(previous);
     final preferences = ref.read(preferencesProvider);
-    final encoded = jsonEncode(next.toJson());
-    state = next;
+    _lastSaved ??= previous;
     final operation = _pending.then((_) async {
-      if (!await preferences.setString(settingsKey, encoded)) {
-        throw StateError('Cannot persist settings');
+      final saved = _lastSaved ?? previous;
+      try {
+        final current = identical(saved, previous) ? next : change(saved);
+        final encoded = jsonEncode(current.toJson());
+        if (!await preferences.setString(settingsKey, encoded)) {
+          throw StateError('Cannot persist settings');
+        }
+        _lastSaved = current;
+      } finally {
+        // A later queued snapshot may already be visible in the controls.
+        if (ref.mounted &&
+            identical(state, next) &&
+            !identical(next, _lastSaved)) {
+          state = _lastSaved ?? saved;
+        }
       }
     });
     _pending = operation.catchError((Object error) => debugPrint('$error'));
+    state = next;
     return operation;
   }
 }

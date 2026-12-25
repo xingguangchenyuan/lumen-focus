@@ -181,6 +181,10 @@ void main() {
   Future<ProviderContainer> focusHarness(
     WidgetTester tester, {
     Size size = const Size(360, 780),
+    TextScaler textScaler = const TextScaler.linear(1.3),
+    TimerConfiguration? configuration,
+    MemorySessions? sessions,
+    List<FocusTask> tasks = const [],
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -188,10 +192,16 @@ void main() {
       overrides: [
         preferencesProvider.overrideWithValue(prefs),
         timerJournalProvider.overrideWithValue(MemoryJournal()),
-        timerSessionWriterProvider.overrideWithValue(MemorySessions()),
+        timerSessionWriterProvider.overrideWithValue(
+          sessions ?? MemorySessions(),
+        ),
+        timerClockProvider.overrideWithValue(tester.binding.clock.now),
+        calendarClockProvider.overrideWithValue(tester.binding.clock.now),
+        if (configuration != null)
+          timerConfigurationProvider.overrideWithValue(configuration),
         timerEffectsProvider.overrideWithValue(RecordingEffects()),
         timerUiEffectsEnabledProvider.overrideWithValue(false),
-        tasksProvider.overrideWith((ref) => Stream.value(<FocusTask>[])),
+        tasksProvider.overrideWith((ref) => Stream.value(tasks)),
         sessionsProvider.overrideWith((ref) => Stream.value(<FocusSession>[])),
         goalsProvider.overrideWith((ref) => Stream.value(<FocusGoal>[])),
       ],
@@ -206,7 +216,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: host(const FocusPage(), size: size),
+        child: host(const FocusPage(), size: size, textScaler: textScaler),
       ),
     );
     await tester.pump();
@@ -214,17 +224,99 @@ void main() {
     return container;
   }
 
+  Future<void> tapAction(WidgetTester tester, String key, String label) async {
+    final button = find.byKey(Key(key));
+    expect(
+      find.descendant(of: button, matching: find.text(label)),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(button);
+    await tester.pump();
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+
+  Future<void> finishMinute(WidgetTester tester) async {
+    await tester.pump(const Duration(minutes: 1));
+    // The completion listener opens the sheet in a post-frame callback.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+
   testWidgets(
-    'focus page fits 360 width at 1.3 scale and starts with one tap',
+    'focus controls start, pause and resume the same session at 360px / 1.3x',
     (tester) async {
       final container = await focusHarness(tester);
+      await tapAction(tester, 'timer-main-button', 'Start focus');
+      final started = container.read(timerProvider);
+      expect(started.status, TimerStatus.running);
+      expect(find.text('Next · Short break 5 min'), findsOneWidget);
+      await tapAction(tester, 'timer-main-button', 'Pause focus');
+      final paused = container.read(timerProvider);
+      expect(paused.status, TimerStatus.paused);
+      expect(find.textContaining('Ends at '), findsNothing);
+      await tester.pump(const Duration(seconds: 10));
+      final resumedAt = tester.binding.clock.now();
+      await tapAction(tester, 'timer-main-button', 'Resume focus');
+      final resumed = container.read(timerProvider);
+      expect(resumed.status, TimerStatus.running);
+      expect(resumed.sessionId, started.sessionId);
+      expect(resumed.endAt, resumedAt.add(paused.pausedRemaining));
       expect(tester.takeException(), isNull);
-      final main = find.byKey(const Key('timer-main-button'));
-      await tester.ensureVisible(main);
-      await tester.tap(main);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('strict focus keeps the pause restriction visible', (
+    tester,
+  ) async {
+    final container = await focusHarness(
+      tester,
+      configuration: const TimerConfiguration(strictMode: true),
+    );
+    await tapAction(tester, 'timer-main-button', 'Start focus');
+
+    final main = find.byKey(const Key('timer-main-button'));
+    expect(find.text('Strict mode · Pause disabled'), findsOneWidget);
+    expect(tester.widget<FilledButton>(main).onPressed, isNull);
+    expect(container.read(timerProvider).status, TimerStatus.running);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'linked task and skip-break action remain reachable on a short large-text screen',
+    (tester) async {
+      final task = FocusTask(
+        id: 'review',
+        title: 'Review the next interaction draft',
+        createdAt: DateTime(2026),
+        estimatedPomodoros: 3,
+        completedPomodoros: 1,
+      );
+      final container = await focusHarness(
+        tester,
+        size: const Size(320, 640),
+        textScaler: const TextScaler.linear(1.6),
+        tasks: [task],
+      );
+      final timer = container.read(timerProvider.notifier);
+      await tester.runAsync(() => timer.selectTask(task.id));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(container.read(timerProvider).status, TimerStatus.running);
+      expect(find.text(task.title), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+
+      await tester.runAsync(() => timer.setPhase(TimerPhase.shortBreak));
+      await tester.pump();
+      await tapAction(tester, 'timer-main-button', 'Start short break');
+
+      final skip = find.byKey(const Key('timer-skip-button'));
+      expect(skip, findsOneWidget);
+      await tester.ensureVisible(skip);
+      await tester.pump();
+      expect(skip.hitTestable(), findsOneWidget);
+      expect(find.text('Skip break'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -263,28 +355,119 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('phase tabs switch directly to the selected timer rhythm', (
+  testWidgets(
+    'break tabs show the selected rhythm and skip returns to idle focus',
+    (tester) async {
+      final sessions = MemorySessions();
+      final container = await focusHarness(tester, sessions: sessions);
+      final shortBreak = find.byKey(const ValueKey('phase-shortBreak'));
+      final longBreak = find.byKey(const ValueKey('phase-longBreak'));
+
+      await tester.ensureVisible(shortBreak);
+      expect(container.read(timerProvider).status, TimerStatus.idle);
+      expect(tester.widget<TextButton>(shortBreak).onPressed, isNotNull);
+      await tester.tap(shortBreak);
+      await tester.pumpAndSettle();
+      expect(container.read(timerProvider).phase, TimerPhase.shortBreak);
+      expect(container.read(timerProvider).plannedSeconds, 5 * 60);
+      expect(find.text('Start short break'), findsOneWidget);
+
+      await tester.tap(longBreak);
+      await tester.pumpAndSettle();
+      expect(container.read(timerProvider).phase, TimerPhase.longBreak);
+      expect(container.read(timerProvider).plannedSeconds, 15 * 60);
+      await tapAction(tester, 'timer-main-button', 'Start long break');
+      expect(find.text('Pause break'), findsOneWidget);
+      expect(find.byKey(const Key('abandon-button')), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+      await tapAction(tester, 'timer-skip-button', 'Skip break');
+      expect(container.read(timerProvider).phase, TimerPhase.focus);
+      expect(container.read(timerProvider).status, TimerStatus.idle);
+      expect(sessions.sessions.values.single.phase, TimerPhase.longBreak);
+      expect(sessions.sessions.values.single.completed, isFalse);
+      expect(sessions.countedPomodoros, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('completed focus offers and starts the scheduled long break', (
     tester,
   ) async {
-    final container = await focusHarness(tester);
-    final shortBreak = find.byKey(const ValueKey('phase-shortBreak'));
-    final longBreak = find.byKey(const ValueKey('phase-longBreak'));
-
-    await tester.ensureVisible(shortBreak);
-    expect(container.read(timerProvider).status, TimerStatus.idle);
-    expect(tester.widget<TextButton>(shortBreak).onPressed, isNotNull);
-    await tester.tap(shortBreak);
-    await tester.pumpAndSettle();
-    expect(container.read(timerProvider).phase, TimerPhase.shortBreak);
-    expect(container.read(timerProvider).plannedSeconds, 5 * 60);
-
-    await tester.tap(longBreak);
-    await tester.pumpAndSettle();
-    expect(container.read(timerProvider).phase, TimerPhase.longBreak);
-    expect(container.read(timerProvider).plannedSeconds, 15 * 60);
-    expect(tester.takeException(), isNull);
+    final sessions = MemorySessions();
+    final container = await focusHarness(
+      tester,
+      sessions: sessions,
+      configuration: const TimerConfiguration(
+        focusMinutes: 1,
+        longBreakEvery: 1,
+      ),
+    );
+    await tapAction(tester, 'timer-main-button', 'Start focus');
+    expect(find.text('Next · Long break 15 min'), findsOneWidget);
+    await finishMinute(tester);
+    expect(container.read(timerProvider).status, TimerStatus.finished);
+    expect(find.text('Focus again · 1 min'), findsOneWidget);
+    await tapAction(tester, 'start-break-button', 'Start long break · 15 min');
+    final timer = container.read(timerProvider);
+    expect(timer.phase, TimerPhase.longBreak);
+    expect(timer.status, TimerStatus.running);
+    expect(timer.plannedSeconds, 15 * 60);
+    expect(sessions.calls, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final returnToFocus in [false, true]) {
+    final label = returnToFocus ? 'Return to focus' : 'Return to break';
+    testWidgets(
+      '$label saves only the original review and keeps the automatic timer',
+      (tester) async {
+        final sessions = MemorySessions();
+        final container = await focusHarness(
+          tester,
+          sessions: sessions,
+          configuration: const TimerConfiguration(
+            focusMinutes: 1,
+            shortBreakMinutes: 1,
+            autoStartBreak: true,
+            autoStartFocus: true,
+          ),
+        );
+        await tapAction(tester, 'timer-main-button', 'Start focus');
+        final focusId = container.read(timerProvider).sessionId!;
+        expect(find.text('Auto-start · Short break 1 min'), findsOneWidget);
+        await finishMinute(tester);
+        expect(find.text('Return to break'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'First focus');
+        if (returnToFocus) {
+          await finishMinute(tester);
+          expect(find.byKey(const Key('start-break-button')), findsNothing);
+        }
+        final before = container.read(timerProvider);
+        expect(
+          before.phase,
+          returnToFocus ? TimerPhase.focus : TimerPhase.shortBreak,
+        );
+        expect(before.sessionId, isNot(focusId));
+        await tapAction(
+          tester,
+          returnToFocus ? 'start-another-button' : 'start-break-button',
+          label,
+        );
+        final after = container.read(timerProvider);
+        expect(after.status, TimerStatus.running);
+        expect(after.sessionId, before.sessionId);
+        expect(after.endAt, before.endAt);
+        expect(after.settlementPending, isFalse);
+        expect(find.text('Focus complete'), findsNothing);
+        expect(sessions.calls, returnToFocus ? 2 : 1);
+        expect(sessions.sessions, hasLength(sessions.calls));
+        expect(sessions.sessions[focusId]!.note, 'First focus');
+        expect(sessions.countedPomodoros, 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   testWidgets('immersion keeps only clock and task then double tap exits', (
     tester,

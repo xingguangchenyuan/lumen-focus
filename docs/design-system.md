@@ -77,19 +77,21 @@
 | `surface` | `#FFFDF8` | `#2A2723` | 卡片、弹层实底 |
 | `surfaceMuted` | `#F4F0E7` | `#24211E` | 次级表面、分组底 |
 | `ink` | `#2B2A26` | `#F4EFE6` | 正文、标题、图标 |
-| `muted` | `#6F6A60` | `#B9B2A6` | 次要文字 |
+| `muted` | `#5B564C` | `#C7C0B4` | 次要文字、日期、说明 |
 | `faint` | `ink` 12% | `ink` 12% | 分隔线、轨道、未选中刻度 |
 | `line` | `ink` 10% | `ink` 10% | 卡片/输入框细边框 |
 | `shadow` | `ink` 8% | `#000000` 30% | 柔和阴影 |
 | `accent` | `#D97757` | `#E08A6A` | 专注主操作、选中、进度弧 |
+| `accentText` | `#8F4027` | `#F6AC8C` | 专注状态、选中标签和文字按钮 |
 | `accentSoft` | `#F6D9CC` | `#4A3128` | 选中底、标签底 |
-| `onAccent` | `#2B2A26` | `#1F1D1A` | 赤陶上的文字/图标 |
+| `onAccent` | `#1F1D1A` | `#1F1D1A` | 赤陶上的文字/图标 |
 | `rest` | `#8FAFC7` | `#9BB8CC` | 休息态进度、状态点 |
+| `restText` | `#345771` | `#B7D4E8` | 休息状态和达标标签 |
 | `restSoft` | `#DCE7EF` | `#2C3B45` | 休息态选中底 |
 | `onRest` | `#2B2A26` | `#1F1D1A` | 雾蓝上的文字/图标 |
-| `danger` | `#B14A3E` | `#E07A6A` | 删除、逾期、高优先级 |
+| `danger` | `#97392D` | `#F9A393` | 删除、逾期、高优先级 |
 | `dangerSoft` | `#F5D6D1` | `#4A2A27` | 危险标签底 |
-| `glass` | `surface` 72% | `surface` 70% | 悬浮玻璃层 |
+| `glass` | `surface` 86.3% | `surface` 86.3% | 玻璃控件和壁纸文字的基础底色 |
 | `glassBorder` | `#FFFFFF` 55% | `#FFFFFF` 10% | 玻璃边缘高光 |
 | `scrim` | `ink` 35% | `#000000` 55% | 自定义壁纸上的局部遮罩 |
 | `ambientPeach` | `#F3D9C9` | `#3A2E28` | 莫奈光晕 |

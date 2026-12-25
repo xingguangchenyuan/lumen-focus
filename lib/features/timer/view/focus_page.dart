@@ -9,14 +9,18 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../app/lumen_tokens.dart';
 import '../../../app/settings.dart';
+import '../../../core/lumen_icons.dart';
 import '../../../core/ui.dart';
 import '../../../core/reminders.dart';
 import '../../../data/models.dart';
 import '../../../data/providers.dart';
 import '../../sounds/providers/sound_provider.dart';
+import '../../stats/providers/stats_calculations.dart'
+    show StatsPeriod, periodRange;
 import '../../tasks/task_utils.dart';
 import '../../sounds/view/sound_sheet.dart';
 import '../providers/timer_provider.dart';
+import '../timer_labels.dart';
 import '../widgets/focus_reflection.dart';
 import '../widgets/timer_dial.dart';
 import 'settlement_sheet.dart';
@@ -59,10 +63,7 @@ class _QuickFocusNoteSheetState extends State<_QuickFocusNoteSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            context.t('记下想法', 'Quick note'),
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+          LumenSheetHeader(title: context.t('记下想法', 'Quick note')),
           const SizedBox(height: 8),
           Text(
             context.t(
@@ -120,9 +121,6 @@ class _FocusPageState extends ConsumerState<FocusPage>
   DateTime _lastInteraction = DateTime.now();
   int _lastShiftMinute = -1;
   Offset _clockOffset = Offset.zero;
-  final GlobalKey _dialHitRegionKey = GlobalKey();
-  DateTime? _lastTapAt;
-  Offset? _lastTapPosition;
   Timer? _burnInTimer;
   String? _playedCompletion;
   String? _announcingCompletion;
@@ -269,9 +267,9 @@ class _FocusPageState extends ConsumerState<FocusPage>
   }
 
   Future<void> _showSettlement({bool force = false}) async {
-    if (!mounted ||
-        _showingSettlement ||
-        (!ref.read(timerProvider).settlementPending && !force)) {
+    if (!mounted || _showingSettlement) return;
+    final timer = ref.read(timerProvider);
+    if (timer.settlement == null || (!timer.settlementPending && !force)) {
       return;
     }
     _showingSettlement = true;
@@ -306,7 +304,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
     final accepted = await ref.read(timerProvider.notifier).toggle();
     if (!accepted && mounted) {
       final timer = ref.read(timerProvider);
-      if (timer.status == TimerStatus.finished) {
+      if (timer.status == TimerStatus.finished && timer.settlement != null) {
         await _showSettlement(force: true);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -323,24 +321,24 @@ class _FocusPageState extends ConsumerState<FocusPage>
   }
 
   Future<void> _confirmAbandon() async {
-    if (!ref.read(timerProvider).isActive) return;
+    final session = ref.read(timerProvider);
+    if (!session.isActive || session.phase != TimerPhase.focus) return;
     final abandon = await showGlassSheet<bool>(
       context,
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              context.t('放弃本次专注', 'Abandon this focus'),
-              style: Theme.of(context).textTheme.headlineSmall,
+            LumenSheetHeader(
+              title: context.t('结束本次专注？', 'End this focus session?'),
             ),
             const SizedBox(height: 10),
             Text(
               context.t(
-                '已专注时间仍会记录。',
-                'Focused time so far will still be recorded.',
+                '已专注的时长会保留，本次不计入完成番茄。',
+                'Your focus time will be saved. This session won’t count as a completed pomodoro.',
               ),
               style: TextStyle(color: context.muted, height: 1.5),
             ),
@@ -348,20 +346,22 @@ class _FocusPageState extends ConsumerState<FocusPage>
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: context.danger,
-                foregroundColor: context.lumen.ink,
+                foregroundColor: Theme.of(context).colorScheme.onError,
               ),
               onPressed: () => Navigator.pop(sheetContext, true),
-              child: Text(context.t('放弃本次专注', 'Abandon this focus')),
+              child: Text(context.t('结束专注', 'End focus')),
             ),
             TextButton(
               onPressed: () => Navigator.pop(sheetContext, false),
-              child: Text(context.t('继续专注', 'Keep focusing')),
+              child: Text(context.t('取消', 'Cancel')),
             ),
           ],
         ),
       ),
     );
-    if (abandon == true && mounted) {
+    if (abandon == true &&
+        mounted &&
+        ref.read(timerProvider).sessionId == session.sessionId) {
       if (ref.read(settingsProvider).vibration) {
         context.haptics.selectionClick();
       }
@@ -405,36 +405,6 @@ class _FocusPageState extends ConsumerState<FocusPage>
     }
   }
 
-  void _onBackgroundPointerUp(PointerUpEvent event) {
-    final renderObject = _dialHitRegionKey.currentContext?.findRenderObject();
-    if (renderObject is! RenderBox || !renderObject.hasSize) {
-      _lastTapAt = null;
-      _lastTapPosition = null;
-      return;
-    }
-    final origin = renderObject.localToGlobal(Offset.zero);
-    final dialBounds = origin & renderObject.size;
-    if (!dialBounds.contains(event.position)) {
-      _lastTapAt = null;
-      _lastTapPosition = null;
-      return;
-    }
-    final now = DateTime.now();
-    final previousAt = _lastTapAt;
-    final previousPosition = _lastTapPosition;
-    if (previousAt != null &&
-        previousPosition != null &&
-        now.difference(previousAt) <= const Duration(milliseconds: 320) &&
-        (event.position - previousPosition).distance <= 48) {
-      _lastTapAt = null;
-      _lastTapPosition = null;
-      _toggleImmersion();
-      return;
-    }
-    _lastTapAt = now;
-    _lastTapPosition = event.position;
-  }
-
   void _toggleImmersion() {
     final timer = ref.read(timerProvider);
     unawaited(ref.read(timerProvider.notifier).setImmersive(!timer.immersive));
@@ -476,14 +446,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
-                    child: Text(
-                      context.l10n.copy72dc23f319,
-                      style: TextStyle(
-                        color: context.fg,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    child: LumenSheetHeader(title: context.l10n.copy72dc23f319),
                   ),
                   if (selected.status != TimerStatus.idle)
                     Padding(
@@ -499,11 +462,15 @@ class _FocusPageState extends ConsumerState<FocusPage>
                       children: [
                         ListTile(
                           minTileHeight: 60,
+                          selected: selected.taskId == null,
                           leading: const Icon(Icons.blur_circular_rounded),
                           title: Text(context.l10n.copy7eb94f2df2),
                           subtitle: Text(context.l10n.copy6e509e2eca),
                           trailing: selected.taskId == null
-                              ? Icon(Icons.check_rounded, color: context.accent)
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  color: context.accentText,
+                                )
                               : null,
                           enabled: selected.status == TimerStatus.idle,
                           onTap: () async {
@@ -511,7 +478,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
                                     .read(timerProvider.notifier)
                                     .selectTask(null) &&
                                 sheetContext.mounted) {
-                              Navigator.pop(sheetContext);
+                              closeLumenSheet(sheetContext);
                             }
                           },
                         ),
@@ -528,6 +495,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
                         for (final task in tasks)
                           ListTile(
                             minTileHeight: 64,
+                            selected: selected.taskId == task.id,
                             leading: Icon(
                               Icons.radio_button_unchecked_rounded,
                               color: context.muted,
@@ -546,7 +514,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
                             trailing: selected.taskId == task.id
                                 ? Icon(
                                     Icons.check_rounded,
-                                    color: context.accent,
+                                    color: context.accentText,
                                   )
                                 : null,
                             enabled: selected.status == TimerStatus.idle,
@@ -555,7 +523,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
                                       .read(timerProvider.notifier)
                                       .selectTask(task.id) &&
                                   sheetContext.mounted) {
-                                Navigator.pop(sheetContext);
+                                closeLumenSheet(sheetContext);
                               }
                             },
                           ),
@@ -583,34 +551,34 @@ class _FocusPageState extends ConsumerState<FocusPage>
   Widget build(BuildContext context) {
     final timer = ref.watch(timerProvider);
     final settings = ref.watch(settingsProvider);
+    final configuration = ref.watch(timerConfigurationProvider);
     final sessions = ref.watch(sessionsProvider).value ?? <FocusSession>[];
     final goals = ref.watch(goalsProvider).value ?? <FocusGoal>[];
     final tasks = ref.watch(tasksProvider).value ?? <FocusTask>[];
-    final now = DateTime.now();
+    final day = periodRange(StatsPeriod.day, ref.watch(activeCivilDayProvider));
     final today = sessions
         .where(
           (item) =>
               item.completed &&
               item.phase == TimerPhase.focus &&
-              item.endedAt.year == now.year &&
-              item.endedAt.month == now.month &&
-              item.endedAt.day == now.day,
+              item.actualSeconds > 0 &&
+              day.contains(item.endedAt),
         )
         .length;
-    final target =
-        goals
-            .where(
-              (goal) => goal.enabled && goal.kind == GoalKind.dailyPomodoros,
-            )
-            .firstOrNull
-            ?.target ??
-        8;
+    final target = goals
+        .where((goal) => goal.enabled && goal.kind == GoalKind.dailyPomodoros)
+        .firstOrNull
+        ?.target;
     final task = tasks.where((task) => task.id == timer.taskId).firstOrNull;
     final title = task?.title ?? timer.taskTitle ?? context.l10n.copy7eb94f2df2;
+    final overPhoto = settings.showsPhoto(
+      isBreak: timer.phase != TimerPhase.focus,
+    );
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
-    Widget dial({bool immersive = false}) => TimerDial(
+    TimerDial dial({bool immersive = false}) => TimerDial(
       state: timer,
+      onDoubleTap: _toggleImmersion,
       now: ref.read(timerClockProvider),
       onExpired: () => unawaited(ref.read(timerProvider.notifier).reconcile()),
       onMinutesChanged: (minutes) =>
@@ -632,11 +600,11 @@ class _FocusPageState extends ConsumerState<FocusPage>
       showSeconds: settings.showSeconds,
       vibration: settings.vibration,
       immersive: immersive,
+      overPhoto: overPhoto,
     );
 
     return Listener(
       onPointerDown: (_) => _interact(),
-      onPointerUp: _onBackgroundPointerUp,
       child: SafeArea(
         bottom: false,
         child: AnimatedSwitcher(
@@ -661,7 +629,6 @@ class _FocusPageState extends ConsumerState<FocusPage>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           SizedBox.square(
-                            key: _dialHitRegionKey,
                             dimension: math.min(
                               MediaQuery.sizeOf(context).width * .88,
                               math.min(
@@ -673,14 +640,18 @@ class _FocusPageState extends ConsumerState<FocusPage>
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 32),
-                            child: Text(
-                              title,
-                              maxLines: 2,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: context.muted,
-                                fontSize: 16,
-                                letterSpacing: 1,
+                            child: _photoLabel(
+                              context,
+                              overPhoto,
+                              Text(
+                                title,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: context.muted,
+                                  fontSize: 16,
+                                  letterSpacing: 1,
+                                ),
                               ),
                             ),
                           ),
@@ -689,288 +660,348 @@ class _FocusPageState extends ConsumerState<FocusPage>
                     ),
                   ),
                 )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final wide =
-                        constraints.maxWidth >= 800 &&
-                        constraints.maxHeight >= 430;
-                    return Column(
-                      key: const Key('focus-content'),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 16, 20, 8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: LumenGlass(
-                                    padding: EdgeInsets.zero,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(28),
-                                      onTap: () {
-                                        context.haptics.selectionClick();
-                                        context.go('/stats');
-                                      },
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 14,
-                                        ),
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.wb_sunny_outlined,
-                                                color: context.accent,
-                                                size: 19,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                context.l10n.copy94f8b248f3,
-                                                style: TextStyle(
-                                                  color: context.muted,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 9),
-                                              Text(
-                                                '$today / $target',
-                                                style: TextStyle(
-                                                  color: context.fg,
-                                                  fontSize: 13,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              LumenGlass(
-                                padding: EdgeInsets.zero,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      key: const Key('focus-quick-note-button'),
-                                      tooltip: context.t('记下想法', 'Quick note'),
-                                      onPressed:
-                                          timer.isActive &&
-                                              timer.phase == TimerPhase.focus
-                                          ? _captureFocusNote
-                                          : null,
-                                      icon: Icon(
-                                        timer.note.isEmpty
-                                            ? Icons.edit_note_rounded
-                                            : Icons.sticky_note_2_rounded,
-                                        color: timer.note.isEmpty
-                                            ? context.muted
-                                            : context.accent,
-                                        size: 21,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      key: const Key('immersion-button'),
-                                      tooltip: context.t(
-                                        '沉浸',
-                                        'Immersive view',
-                                      ),
-                                      onPressed: _toggleImmersion,
-                                      icon: Icon(
-                                        Icons.fullscreen_rounded,
-                                        color: context.muted,
-                                        size: 22,
-                                      ),
-                                    ),
-                                    PopupMenuButton<String>(
-                                      tooltip: context.t('更多', 'More'),
-                                      onSelected: (value) {
-                                        if (value == 'sound') {
-                                          showSoundSheet(context);
-                                        } else if (value == 'immersive') {
-                                          _toggleImmersion();
-                                        }
-                                      },
-                                      itemBuilder: (context) => [
-                                        PopupMenuItem(
-                                          value: 'sound',
-                                          child: Row(
-                                            children: [
-                                              const Icon(
-                                                Icons.volume_up_outlined,
-                                                size: 19,
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Text(context.t('声音', 'Sound')),
-                                            ],
-                                          ),
-                                        ),
-                                        PopupMenuItem(
-                                          value: 'immersive',
-                                          child: Row(
-                                            children: [
-                                              const Icon(
-                                                Icons.fullscreen_rounded,
-                                                size: 19,
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Text(
-                                                context.t(
-                                                  '沉浸',
-                                                  'Immersive view',
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                      child: const SizedBox.square(
-                                        dimension: 48,
-                                        child: Icon(Icons.more_horiz_rounded),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (timer.error != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: GlassCard(
-                              padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.info_outline_rounded,
-                                    size: 18,
-                                    color: Color(0xffffcba8),
-                                  ),
-                                  const SizedBox(width: 9),
-                                  Expanded(
-                                    child: Text(
-                                      context.l10n.copy71fc12ed9f,
-                                      style: TextStyle(
-                                        color: context.fg,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => ref
-                                        .read(timerProvider.notifier)
-                                        .reconcile(),
-                                    child: Text(context.l10n.copy2cd6945de5),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        Expanded(
-                          child: wide
-                              ? _wideLayout(
-                                  context,
-                                  timer,
-                                  settings,
-                                  title,
-                                  task,
-                                  dial(),
-                                )
-                              : _portraitLayout(
-                                  context,
-                                  timer,
-                                  settings,
-                                  title,
-                                  task,
-                                  dial(),
-                                ),
-                        ),
-                      ],
-                    );
-                  },
+              : Column(
+                  key: const Key('focus-content'),
+                  children: [
+                    _toolbar(context, timer, today, target),
+                    Expanded(
+                      child: _timerLayout(
+                        context,
+                        timer,
+                        configuration,
+                        title,
+                        task,
+                        dial(),
+                      ),
+                    ),
+                  ],
                 ),
         ),
       ),
     );
   }
 
-  Widget _taskPill(BuildContext context, String title, FocusTask? task) =>
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 340),
-        child: GlassCard(
-          onTap: _selectTask,
-          padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.trip_origin_rounded, color: context.accent, size: 17),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: context.fg, fontSize: 13),
+  Widget _toolbar(
+    BuildContext context,
+    TimerState timer,
+    int today,
+    int? target,
+  ) {
+    final insets = LumenLayout.pagePadding(context);
+    final short = MediaQuery.sizeOf(context).height < 640;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        insets.left,
+        short ? 6 : insets.top,
+        insets.right,
+        short ? 4 : 8,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: LumenGlass(
+                padding: EdgeInsets.zero,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(28),
+                  onTap: () {
+                    context.haptics.selectionClick();
+                    context.go('/stats');
+                  },
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: LumenLayout.rowGap,
+                        children: [
+                          Icon(
+                            Icons.wb_sunny_outlined,
+                            color: context.accentText,
+                            size: 19,
+                          ),
+                          Text(
+                            context.l10n.copy94f8b248f3,
+                            style: TextStyle(
+                              color: context.muted,
+                              fontSize: 12,
+                            ),
+                          ),
+                          Text(
+                            target == null
+                                ? context.t(
+                                    '$today 个番茄',
+                                    today == 1
+                                        ? '1 pomodoro'
+                                        : '$today pomodoros',
+                                  )
+                                : '$today / $target',
+                            style: TextStyle(
+                              color: context.fg,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              if (task != null) ...[
-                const SizedBox(width: 10),
-                Text(
-                  '${task.completedPomodoros}/${task.estimatedPomodoros}',
-                  style: TextStyle(color: context.muted, fontSize: 11),
+            ),
+          ),
+          const SizedBox(width: LumenLayout.rowGap),
+          LumenGlass(
+            padding: EdgeInsets.zero,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (timer.isActive && timer.phase == TimerPhase.focus)
+                  IconButton(
+                    key: const Key('focus-quick-note-button'),
+                    tooltip: context.t('记下想法', 'Quick note'),
+                    onPressed: _captureFocusNote,
+                    icon: Icon(
+                      timer.note.isEmpty
+                          ? Icons.edit_note_rounded
+                          : Icons.sticky_note_2_rounded,
+                      color: timer.note.isEmpty
+                          ? context.muted
+                          : context.accentText,
+                      size: 21,
+                    ),
+                  ),
+                IconButton(
+                  tooltip: context.t('声音', 'Sound'),
+                  onPressed: () => showSoundSheet(context),
+                  icon: Icon(LumenIcons.volume, color: context.muted, size: 20),
+                ),
+                IconButton(
+                  key: const Key('immersion-button'),
+                  tooltip: context.t('沉浸', 'Immersive view'),
+                  onPressed: _toggleImmersion,
+                  icon: Icon(
+                    LumenIcons.maximize,
+                    color: context.muted,
+                    size: 22,
+                  ),
                 ),
               ],
-              const SizedBox(width: 6),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _timerError(BuildContext context, TimerState timer) =>
+      GlassCard.compact(
+        padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline_rounded, size: 18, color: context.danger),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                timer.pendingCompletion == null
+                    ? context.l10n.copy71fc12ed9f
+                    : context.t(
+                        '记录尚未保存，请重试。',
+                        'Session not saved. Please retry.',
+                      ),
+                style: TextStyle(color: context.fg, fontSize: 12),
+              ),
+            ),
+            TextButton(
+              onPressed: () => ref.read(timerProvider.notifier).reconcile(),
+              child: Text(context.l10n.copy2cd6945de5),
+            ),
+          ],
+        ),
+      );
+
+  Widget _taskPill(
+    BuildContext context,
+    TimerState timer,
+    String title,
+    FocusTask? task, {
+    required bool compact,
+  }) {
+    final idle = timer.status == TimerStatus.idle;
+    final linked = timer.taskId != null || timer.taskTitle != null;
+    final focus = timer.phase == TimerPhase.focus;
+    final label = focus
+        ? context.t('当前任务', 'Current task')
+        : context.t('下轮任务', 'Next task');
+    return GlassCard.compact(
+      key: const Key('focus-task'),
+      onTap: idle ? _selectTask : null,
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: compact ? 5 : 9),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: compact ? 38 : 34),
+        child: Row(
+          spacing: LumenLayout.rowGap,
+          children: [
+            Icon(
+              linked ? LumenIcons.listChecks : LumenIcons.target,
+              size: 20,
+              color: focus ? context.accentText : context.restText,
+            ),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (linked || !focus)
+                    Text(
+                      label,
+                      style: TextStyle(fontSize: 11, color: context.muted),
+                    ),
+                  DefaultTextStyle.merge(
+                    style: TextStyle(
+                      color: context.fg,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4,
+                    ),
+                    child: linked
+                        ? Text(
+                            title,
+                            maxLines: compact ? 1 : 2,
+                            overflow: TextOverflow.ellipsis,
+                          )
+                        : FittedBox(fit: BoxFit.scaleDown, child: Text(title)),
+                  ),
+                ],
+              ),
+            ),
+            if (task != null)
+              Text(
+                '${task.completedPomodoros}/${task.estimatedPomodoros}',
+                semanticsLabel: context.l10n.messageac699eb3(
+                  task.completedPomodoros.toString(),
+                  task.estimatedPomodoros.toString(),
+                ),
+                style: TextStyle(
+                  color: context.muted,
+                  fontSize: 12,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            if (idle) ...[
+              if (!linked)
+                Expanded(
+                  flex: 2,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      context.t('关联任务', 'Link task'),
+                      style: TextStyle(color: context.muted, fontSize: 13),
+                    ),
+                  ),
+                ),
               Icon(
                 Icons.keyboard_arrow_down_rounded,
                 color: context.muted,
                 size: 18,
               ),
             ],
-          ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 
-  Widget _phases(BuildContext context, TimerState timer) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 340),
-    child: LumenSegmentedControl<TimerPhase>(
-      segments: [
-        for (final phase in TimerPhase.values)
-          ButtonSegment(
-            value: phase,
-            label: Text(
-              switch (phase) {
-                TimerPhase.focus => context.l10n.tabFocus,
-                TimerPhase.shortBreak => context.l10n.copya2de87bb3b,
-                TimerPhase.longBreak => context.l10n.copyc8fd541c14,
-              },
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+  Widget _phaseHeader(BuildContext context, TimerState timer) {
+    final focus = timer.phase == TimerPhase.focus;
+    if (timer.status == TimerStatus.idle) {
+      return LumenSegmentedControl<TimerPhase>(
+        segments: [
+          for (final phase in TimerPhase.values)
+            ButtonSegment(
+              value: phase,
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(phase.label(context), maxLines: 1),
+              ),
             ),
+        ],
+        value: timer.phase,
+        segmentKey: (phase) => ValueKey('phase-${phase.name}'),
+        onChanged: (phase) => ref.read(timerProvider.notifier).setPhase(phase),
+        selectedForegroundColor: focus ? context.accentText : context.restText,
+        indicatorColor: focus
+            ? context.lumen.accentSoft
+            : context.lumen.restSoft,
+      );
+    }
+    final paused = timer.status == TimerStatus.paused;
+    final finished = timer.status == TimerStatus.finished;
+    final deadline = timer.endAt?.toLocal();
+    final endTime = deadline == null
+        ? null
+        : TimeOfDay.fromDateTime(deadline).format(context);
+    final label = finished
+        ? context.t(
+            '${timer.phase.label(context)}已结束',
+            '${timer.phase.label(context)} ended',
+          )
+        : timer.phase.activeLabel(context, paused: paused);
+    return Semantics(
+      liveRegion: true,
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: LumenLayout.cardGap,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                finished
+                    ? LumenIcons.check
+                    : paused
+                    ? LumenIcons.pause
+                    : focus
+                    ? LumenIcons.timer
+                    : Icons.coffee_outlined,
+                size: 21,
+                color: focus ? context.accentText : context.restText,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(label, style: LumenLayout.sectionTitle(context)),
+              ),
+            ],
           ),
-      ],
-      value: timer.phase,
-      segmentKey: (phase) => ValueKey('phase-${phase.name}'),
-      onChanged: timer.status == TimerStatus.idle
-          ? (phase) => ref.read(timerProvider.notifier).setPhase(phase)
-          : null,
-      selectedForegroundColor: context.fg,
-      foregroundColor: context.muted,
-      indicatorColor: context.accent.withValues(alpha: .14),
-    ),
-  );
+          if (endTime != null && timer.status == TimerStatus.running)
+            Text(
+              context.t('$endTime 结束', 'Ends at $endTime'),
+              style: TextStyle(fontSize: 13, color: context.muted),
+            ),
+        ],
+      ),
+    );
+  }
 
-  Widget _rounds(BuildContext context, TimerState timer, AppSettings settings) {
+  Widget _rounds(
+    BuildContext context,
+    TimerState timer,
+    TimerConfiguration settings,
+  ) {
     final interval = settings.longBreakEvery.clamp(1, 12);
+    final color = timer.phase == TimerPhase.focus
+        ? context.accent
+        : context.rest;
     final rounds = timer.completedRounds % interval;
-    final completed = rounds == 0 && timer.completedRounds > 0
+    final atCycleEnd =
+        timer.phase != TimerPhase.focus || timer.status == TimerStatus.finished;
+    final completed = rounds == 0 && timer.completedRounds > 0 && atCycleEnd
         ? interval
         : rounds;
     return Semantics(
@@ -990,7 +1021,7 @@ class _FocusPageState extends ConsumerState<FocusPage>
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: i < completed
-                    ? context.accent
+                    ? color
                     : context.fg.withValues(alpha: .16),
               ),
             ),
@@ -999,265 +1030,327 @@ class _FocusPageState extends ConsumerState<FocusPage>
     );
   }
 
+  Widget _rhythm(
+    BuildContext context,
+    TimerState timer,
+    TimerConfiguration configuration,
+  ) {
+    final rounds = _rounds(context, timer, configuration);
+    if (timer.status == TimerStatus.idle) return rounds;
+    final focus = timer.phase == TimerPhase.focus;
+    final completed = timer.completedRounds + (timer.isActive ? 1 : 0);
+    final next = switch (timer.status) {
+      TimerStatus.finished when timer.nextPhase != null => timer.nextPhase!,
+      _ => focus ? configuration.breakAfter(completed) : TimerPhase.focus,
+    };
+    final autoStart =
+        timer.isActive &&
+        (focus ? configuration.autoStartBreak : configuration.autoStartFocus);
+    final minutes = context.l10n.messagea2451258(
+      configuration.minutesFor(next).toString(),
+    );
+    final lead = autoStart
+        ? context.t('自动开始', 'Auto-start')
+        : context.t('接下来', 'Next');
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: LumenLayout.rowGap,
+      runSpacing: LumenLayout.rowGap,
+      children: [
+        rounds,
+        Text(
+          '$lead · ${next.label(context)} $minutes',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: context.muted, fontSize: 13),
+        ),
+      ],
+    );
+  }
+
   Widget _controls(
     BuildContext context,
     TimerState timer,
-    AppSettings settings,
-  ) {
-    final running = timer.status == TimerStatus.running;
+    TimerConfiguration settings, {
+    required bool overPhoto,
+  }) {
+    final focus = timer.phase == TimerPhase.focus;
     final finished = timer.status == TimerStatus.finished;
-    final paused = timer.status == TimerStatus.paused;
-    final label = finished
-        ? context.l10n.copy95d83892f4
-        : running
-        ? context.l10n.copyf55ca3af76
-        : paused
-        ? context.t(
-            timer.phase == TimerPhase.focus ? '继续专注' : '继续休息',
-            timer.phase == TimerPhase.focus ? 'Resume focus' : 'Resume break',
-          )
-        : timer.phase == TimerPhase.focus
-        ? context.l10n.copy2a9831884b
-        : context.l10n.copy22472c965a;
     final strict =
-        running && timer.phase == TimerPhase.focus && settings.strictMode;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 350),
-      child: Column(
-        children: [
-          SizedBox(
-            width: double.infinity,
-            height: 58,
-            child: FilledButton(
-              key: const Key('timer-main-button'),
-              onPressed: finished
-                  ? () => _showSettlement(force: true)
-                  : strict
-                  ? null
-                  : _toggle,
-              style: FilledButton.styleFrom(
-                backgroundColor: context.accent,
-                foregroundColor: context.lumen.ink,
-                disabledBackgroundColor: context.lumen.accentSoft,
-                disabledForegroundColor: context.lumen.muted,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    child: Icon(
-                      finished
-                          ? Icons.check_rounded
-                          : strict
-                          ? Icons.lock_outline_rounded
-                          : running
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      key: ValueKey('$running-$finished-$strict'),
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+        timer.status == TimerStatus.running && focus && settings.strictMode;
+    final canReview =
+        focus &&
+        timer.settlement != null &&
+        timer.settlement!.id == timer.sessionId;
+    final label = switch (timer.status) {
+      TimerStatus.idle => timer.phase.startLabel(context),
+      TimerStatus.running when strict => context.t(
+        '严格模式中，不可暂停',
+        'Strict mode · Pause disabled',
+      ),
+      TimerStatus.running =>
+        focus
+            ? context.t('暂停专注', 'Pause focus')
+            : context.t('暂停休息', 'Pause break'),
+      TimerStatus.paused =>
+        focus
+            ? context.t('继续专注', 'Resume focus')
+            : context.t('继续休息', 'Resume break'),
+      TimerStatus.finished when canReview => context.l10n.copy95d83892f4,
+      TimerStatus.finished when timer.error != null => context.t(
+        '重试保存',
+        'Retry saving',
+      ),
+      TimerStatus.finished => context.t('正在保存…', 'Saving…'),
+    };
+    final icon = switch (timer.status) {
+      TimerStatus.running when strict => Icons.lock_outline_rounded,
+      TimerStatus.running => LumenIcons.pause,
+      TimerStatus.finished when canReview => LumenIcons.check,
+      TimerStatus.finished => Icons.sync_rounded,
+      _ => LumenIcons.play,
+    };
+    final VoidCallback? onPressed = switch (timer.status) {
+      TimerStatus.running when strict => null,
+      TimerStatus.finished when canReview => () => _showSettlement(force: true),
+      TimerStatus.finished when timer.error != null =>
+        () => ref.read(timerProvider.notifier).reconcile(),
+      TimerStatus.finished => null,
+      _ => _toggle,
+    };
+    final secondaryStyle = TextButton.styleFrom(
+      foregroundColor: context.muted,
+      backgroundColor: overPhoto ? context.lumen.glass : null,
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          key: const Key('timer-main-button'),
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 56),
+            backgroundColor: focus ? context.accent : context.rest,
+            foregroundColor: focus
+                ? context.lumen.onAccent
+                : context.lumen.onRest,
+            disabledBackgroundColor: focus
+                ? context.lumen.accentSoft
+                : context.lumen.restSoft,
+            disabledForegroundColor: context.fg,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
+          icon: Icon(icon, size: 23),
+          label: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          ),
+        ),
+        if (!finished) ...[
+          const SizedBox(height: LumenLayout.subtitleGap),
+          Wrap(
+            alignment: WrapAlignment.spaceEvenly,
             children: [
-              Expanded(
-                child: TextButton.icon(
+              if (timer.isActive && focus)
+                TextButton.icon(
                   key: const Key('abandon-button'),
-                  onPressed: timer.isActive ? _confirmAbandon : null,
-                  style: TextButton.styleFrom(
-                    foregroundColor: context.danger,
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  label: Text(
-                    context.t('结束专注', 'End focus'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  onPressed: _confirmAbandon,
+                  style: secondaryStyle,
+                  icon: const Icon(LumenIcons.close, size: 17),
+                  label: Text(context.t('结束专注', 'End focus')),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextButton.icon(
-                  key: const Key('timer-skip-button'),
-                  onPressed: finished
-                      ? null
-                      : () {
-                          if (settings.vibration) {
-                            context.haptics.selectionClick();
-                          }
-                          ref.read(timerProvider.notifier).skip();
-                        },
-                  style: TextButton.styleFrom(
-                    foregroundColor: context.muted,
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  icon: const Icon(Icons.skip_next_rounded, size: 19),
-                  label: Text(
-                    context.t('跳过本阶段', 'Skip this interval'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+              TextButton.icon(
+                key: const Key('timer-skip-button'),
+                onPressed: () {
+                  context.haptics.selectionClick();
+                  ref.read(timerProvider.notifier).skip();
+                },
+                style: secondaryStyle,
+                icon: const Icon(LumenIcons.skipForward, size: 19),
+                label: Text(
+                  focus
+                      ? context.t('跳到休息', 'Skip to break')
+                      : context.t('跳过休息', 'Skip break'),
                 ),
               ),
             ],
           ),
-          if (strict)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                context.t(
-                  '严格模式中，本次专注不可暂停',
-                  'Strict mode is on; this focus cannot be paused.',
-                ),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.muted, fontSize: 12),
-              ),
-            ),
         ],
+      ],
+    );
+  }
+
+  Widget _photoLabel(BuildContext context, bool overPhoto, Widget child) {
+    if (!overPhoto) return child;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.lumen.glass,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: child,
       ),
     );
   }
 
-  Widget _portraitLayout(
+  Widget _timerLayout(
     BuildContext context,
     TimerState timer,
-    AppSettings settings,
+    TimerConfiguration settings,
     String title,
     FocusTask? task,
-    Widget dial,
+    TimerDial dial,
   ) => LayoutBuilder(
     builder: (context, constraints) {
-      final size = math.min(
-        constraints.maxWidth * .84,
-        (constraints.maxHeight - 280).clamp(240.0, 430.0),
+      final wide =
+          constraints.maxWidth >= 800 ||
+          (constraints.maxWidth >= 560 &&
+              constraints.maxWidth > constraints.maxHeight * 1.35);
+      final scaledLabel = MediaQuery.textScalerOf(context).scale(14);
+      // Reserve space for a second line of status and the larger action labels.
+      final extraHeight = math.max(0.0, scaledLabel - 14) * 7;
+      final compact = constraints.maxHeight < (wide ? 420 : 540 + extraHeight);
+      final idle = timer.status == TimerStatus.idle;
+      final gap = compact ? 6.0 : 12.0;
+      final header = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: gap,
+        children: [
+          if (timer.error != null) _timerError(context, timer),
+          _taskPill(context, timer, title, task, compact: compact),
+          _photoLabel(
+            context,
+            dial.overPhoto && !idle,
+            _phaseHeader(context, timer),
+          ),
+        ],
       );
+      final rhythm = _photoLabel(
+        context,
+        dial.overPhoto,
+        _rhythm(context, timer, settings),
+      );
+      final controls = _controls(
+        context,
+        timer,
+        settings,
+        overPhoto: dial.overPhoto,
+      );
+      final gutter = LumenLayout.pagePadding(context).left;
+      final reflection = _photoLabel(
+        context,
+        dial.overPhoto,
+        const FocusReflection(),
+      );
+      final hint = Padding(
+        padding: EdgeInsets.only(top: dial.overPhoto ? 6 : 0),
+        child: _photoLabel(
+          context,
+          dial.overPhoto,
+          Text(
+            dial.ringStyle == 'digits'
+                ? context.t(
+                    '双击表盘进入沉浸模式',
+                    'Double-tap the timer for immersive view',
+                  )
+                : context.t(
+                    '拖动圆环调时长 · 双击表盘进入沉浸',
+                    'Drag the ring to set time · Double-tap the timer to immerse',
+                  ),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.muted, fontSize: 11, height: 1.5),
+          ),
+        ),
+      );
+      if (wide) {
+        return Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: gutter,
+            vertical: compact ? 4 : 12,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: compact ? 16 : 40,
+            children: [
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        header,
+                        SizedBox(height: gap * 1.5),
+                        controls,
+                        if (idle && !compact) hint,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Flexible(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(child: AspectRatio(aspectRatio: 1, child: dial)),
+                    SizedBox(height: gap),
+                    rhythm,
+                    if (idle && constraints.maxHeight > 520) ...[
+                      const SizedBox(height: 24),
+                      reflection,
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+      final dialSize = math.min(
+        constraints.maxWidth - gutter * 2,
+        (constraints.maxHeight -
+                (compact ? 220 : 300) -
+                extraHeight -
+                (dial.overPhoto && !idle ? 24 : 0))
+            .clamp(172.0, 410.0),
+      );
+      final top = compact ? 2.0 : 10.0;
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+        padding: EdgeInsets.fromLTRB(gutter, top, gutter, 24),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: math.max(0, constraints.maxHeight - 34),
+            minHeight: math.max(0, constraints.maxHeight - top - 24),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _taskPill(context, title, task),
-              const SizedBox(height: 12),
-              _phases(context, timer),
-              const SizedBox(height: 6),
-              SizedBox.square(
-                key: _dialHitRegionKey,
-                dimension: size,
-                child: dial,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: header,
               ),
-              const SizedBox(height: 18),
-              _rounds(context, timer, settings),
-              const SizedBox(height: 28),
-              _controls(context, timer, settings),
-              const SizedBox(height: 12),
-              Text(
-                timer.status == TimerStatus.idle
-                    ? context.l10n.copy6fb15c0897
-                    : context.l10n.copyfe1b91e1b6,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: context.muted.withValues(alpha: .65),
-                  fontSize: 10,
-                  letterSpacing: .4,
-                ),
+              SizedBox(height: compact ? 2 : 6),
+              SizedBox.square(dimension: dialSize, child: dial),
+              SizedBox(height: gap),
+              rhythm,
+              SizedBox(height: gap * 1.5),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: controls,
               ),
-              const SizedBox(height: 24),
-              const FocusReflection(),
+              if (idle) ...[hint, const SizedBox(height: 36), reflection],
             ],
           ),
         ),
       );
     },
-  );
-
-  Widget _wideLayout(
-    BuildContext context,
-    TimerState timer,
-    AppSettings settings,
-    String title,
-    FocusTask? task,
-    Widget dial,
-  ) => Padding(
-    padding: const EdgeInsets.fromLTRB(56, 0, 56, 24),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Flexible(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.l10n.copy9b93121dbf,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.fg,
-                    fontSize: 28,
-                    height: 1.25,
-                    fontWeight: FontWeight.w300,
-                  ),
-                ),
-                const SizedBox(height: 28),
-                _taskPill(context, title, task),
-                const SizedBox(height: 24),
-                _phases(context, timer),
-                const SizedBox(height: 20),
-                _controls(context, timer, settings),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 42),
-        Flexible(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: AspectRatio(
-                  key: _dialHitRegionKey,
-                  aspectRatio: 1,
-                  child: dial,
-                ),
-              ),
-              const SizedBox(height: 16),
-              _rounds(context, timer, settings),
-              const SizedBox(height: 24),
-              const FocusReflection(),
-            ],
-          ),
-        ),
-      ],
-    ),
   );
 }
